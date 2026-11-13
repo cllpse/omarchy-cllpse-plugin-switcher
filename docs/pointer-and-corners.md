@@ -44,7 +44,8 @@ Two things it costs, both deliberate:
 
 - The four corner pixels no longer pass clicks through to what is behind them.
   With Omarchy's default gaps the nearest window corner is 12px in (`gaps_out`
-  10 plus a 2px border; 26 under omarchy-cllpse-macos's 24px gaps), so what is
+  10 plus a 2px border; 27 under omarchy-cllpse-macos's 24px gaps and 3px
+  border), so what is
   behind them is the wallpaper.
 - It stands down while a window on the focused workspace is fullscreen, so a
   video or a game cannot be interrupted by a pointer thrown into a corner.

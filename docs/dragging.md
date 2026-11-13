@@ -143,9 +143,12 @@ Two things have to be carried along by hand:
   the default (`default.lua`'s, or `general:layout` without one).
 - **Omarchy's bar.** Quickshell 0.3.1 ignores Hyprland's `changeworkspaceid`
   event, so on its own the bar would go on showing the old numbers occupied and
-  the wrong one lit. After each renumbering the plugin refreshes Quickshell's
-  windows, workspaces and monitors, which is what the bar reads. What it cannot
-  do is remove a workspace that stopped existing — Quickshell only does that on
-  a destroy event or a config reload — so a pip above 5 for a workspace the
-  re-arrange emptied stays in the bar, dimmed, until the next reload or the next
-  visit to it. Pips 1 to 5 are drawn regardless, so nothing shows there.
+  the wrong one lit. Quickshell 0.3.2, the build Omarchy 4.5 ships, handles it:
+  it moves its workspace object to the new number in place, and Omarchy 4.5's
+  bar refreshes on the event too. For 0.3.1 the plugin refreshes Quickshell's
+  windows, workspaces and monitors after each renumbering, which is what the bar
+  reads. What that cannot do is remove a workspace that stopped existing —
+  0.3.1 only does that on a destroy event or a config reload — so there a pip
+  above 5 for a workspace the re-arrange emptied stays in the bar, dimmed,
+  until the next reload or the next visit to it. Pips 1 to 5 are drawn
+  regardless, so nothing shows there. On 0.3.2 nothing is left behind.

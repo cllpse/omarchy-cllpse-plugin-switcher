@@ -92,7 +92,7 @@ original aspect and the change does nothing.
 It reads the **root `<svg>` element's** `viewBox`, with comments stripped
 first. It used to take the first `viewBox=` anywhere in the file, and `pi`'s
 comment quotes one, so for `pi` it printed `34.5688 34.5688 81.8625 81.8625` —
-a box from the wrong origin and scale. The other 99 marks read the same either
+a box from the wrong origin and scale. The other 103 marks read the same either
 way.
 
 Two guards, and a mark with a background needs both. The full-bleed test catches

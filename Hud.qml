@@ -8,16 +8,22 @@ import qs.Ui
 
 // A macOS-style window switcher rendered as a horizontal strip.
 //
-// Purely visual, keyboard-driven HUD (panel kind, no keyboard grab, fully
-// click-through). All control comes from Hyprland keybinds that summon this
-// plugin with a small JSON payload:
+// A panel-kind plugin that never takes the keyboard. Keys reach it as
+// Hyprland global shortcuts, bound by hypr/window-switcher-bindings.lua --
+// see "Input path" below:
 //
-//   SUPER + TAB          -> summon ... '{"action":"next"}'
-//   SUPER + SHIFT + TAB  -> summon ... '{"action":"prev"}'
-//   SUPER (on release)   -> summon ... '{"action":"commit"}'
+//   SUPER + TAB          -> next
+//   SUPER + SHIFT + TAB  -> prev
+//   SUPER released       -> commit (the bindings' key poll dispatches it)
 //
-// omarchy-shell calls open(payload) on every summon, even while the panel is
-// already mounted (keepLoaded), so each keypress lands here as an open() call.
+// The pointer is the plugin's own: while the strip is up it takes clicks,
+// drags, hover and the wheel -- it is anything but click-through, and a click
+// beside the card dismisses it -- and a one-pixel surface in each screen
+// corner opens it with no key held.
+//
+// All of them land in open(payload), as {"action": "next" | "prev" | "commit"
+// | "show"}. omarchy-shell calls open() too, on every summon, even while the
+// panel is already mounted (keepLoaded).
 Item {
   id: root
 
@@ -452,9 +458,10 @@ Item {
   // A window that has gone fullscreen is the one case where something real is
   // drawn under a corner -- ordinary windows never reach one, because
   // gaps_out plus border_size hold the nearest window corner off it: at 12, 12
-  // on stock Omarchy (gaps_out 10, border_size 2), and at 26, 26 on the
-  // configuration this plugin came from, which raises gaps_out to 24. This
-  // comment used to give only the 26, which is that machine's value and not a
+  // on stock Omarchy (gaps_out 10, border_size 2), and at 27, 27 on the
+  // configuration this plugin came from, which raises gaps_out to 24 and
+  // border_size to 3 (measured 2026-11-13; it was 26 while the border was 2).
+  // This comment used to give only that machine's value, which is not a
   // default. (Omarchy's no-gaps toggle zeroes both, and then a tiled window
   // does reach a corner; nothing here stands down for that.) Fullscreen is
   // also the one case where a switcher appearing because the pointer was
@@ -651,7 +658,7 @@ Item {
 
   // ── Marks the plugin ships itself ───────────────────────────────────────────
   //
-  // 101 app and CLI/agent marks (75 when this was first written) in ONE
+  // 104 app and CLI/agent marks (75 when this was first written) in ONE
   // directory, icons/, so tiles and terminal process icons both work on a
   // machine that has done nothing but install this plugin. Resolved LAST,
   // after the user's own drop-ins and after their installed icon themes, so
@@ -1930,6 +1937,13 @@ Item {
   // are occupied by a workspace's `toplevels` and lit by `focusedWorkspace`, so
   // after a reorder it showed the old numbers occupied and the wrong one lit.
   //
+  // Quickshell 0.3.2 has a handler (connection.cpp at 2b4501a, the build
+  // Omarchy 4.5 ships): it re-keys the workspace object to the new id in
+  // place, and a workspace not renamed takes the new id as its name. There
+  // the refreshes below only confirm what the event already did, and Omarchy
+  // 4.5's bar refreshes on the event itself as well. They stay for 0.3.1,
+  // and everything below is about 0.3.1.
+  //
   // Nothing here can rename an object -- a workspace's id is fixed once it is
   // created -- but the three refreshes together re-link everything to the
   // object for the right id. refreshToplevels() (refreshDebounce, 24ms after
@@ -1941,9 +1955,10 @@ Item {
   //
   // What it cannot do is drop an object whose id stopped existing: both refresh
   // calls QML can reach run with canCreate false, which neither creates nor
-  // removes, and only a destroy event or a config reload does. That costs a
-  // dim bar pip for a workspace above 5 that a reorder emptied, until the next
-  // reload or the next visit to it. Up to 5 the bar draws a pip regardless.
+  // removes, and only a destroy event or a config reload does. On 0.3.1 that
+  // costs a dim bar pip for a workspace above 5 that a reorder emptied, until
+  // the next reload or the next visit to it. Up to 5 the bar draws a pip
+  // regardless. On 0.3.2 the object itself moves, so none is left behind.
   Timer {
     id: workspaceResync
     interval: 120
@@ -2078,8 +2093,8 @@ Item {
   // workspace -- which, given what it does with an empty workspace's focus
   // (see focusHistory), is how being on one reads here.
   //
-  // By id, which is what the tiles go by, rather than by object: Quickshell's
-  // workspace objects lag a re-arrange, see workspaceResync.
+  // By id, which is what the tiles go by, rather than by object: Quickshell
+  // 0.3.1's workspace objects lag a re-arrange, see workspaceResync.
   //
   // A switch to a window on another workspace is two events, the workspace
   // first, and between them this reads "ws:" + the new workspace with the old
@@ -5137,13 +5152,14 @@ Item {
   // The cost that is real, and is the whole price of the feature: these
   // surfaces take pointer focus over one logical pixel each, so a click in the
   // very corner of the screen no longer reaches what is behind. With gaps_out
-  // at 24 and a 2px border the nearest window corner is at 26, 26, so what is
-  // behind is the wallpaper -- and _cornerBlocked() covers the one case, a
-  // fullscreen window, where it is not.
+  // at 24 and a 3px border the nearest window corner is at 27, 27 (12, 12 on
+  // stock Omarchy), so what is behind is the wallpaper -- and _cornerBlocked()
+  // covers the one case, a fullscreen window, where it is not.
   //
   // exclusionMode is Ignore because an exclusive zone here would reserve the
   // pixel and shove every window on the output across. Verified while this was
-  // an edge: with the surface mapped, windows stayed at x = 26.
+  // an edge: with the surface mapped, windows stayed at x = 26, gaps_out plus
+  // the 2px border of the day.
   //
   // Their own namespace, deliberately not the HUD's. The layer rules in
   // hypr/window-switcher-looknfeel.lua match ^omarchy-window-switcher-hud$

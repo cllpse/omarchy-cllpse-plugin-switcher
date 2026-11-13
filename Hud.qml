@@ -1554,9 +1554,18 @@ Item {
     // `-S` skips the `site` module, which halves interpreter startup here
     // (16ms -> 8ms) and costs nothing: everything favicons.py imports is
     // stdlib, so it never needed site-packages on sys.path.
+    //
+    // The titles go on stdin, NUL-separated, not on the command line, which
+    // every user on the machine can read (/proc/<pid>/cmdline, `ps`). The
+    // process is created as `running` is set, so the write lands in its
+    // buffer, and turning stdin off closes the pipe once that is written,
+    // which is the end of input the helper reads to.
     faviconProc.command = ["python3", "-S", root.pluginRoot + "favicons.py"]
-      .concat(root.faviconProfiles).concat(["--"]).concat(ask)
+      .concat(root.faviconProfiles).concat(["--stdin"])
+    faviconProc.stdinEnabled = true
     faviconProc.running = true
+    faviconProc.write(ask.join("\u0000"))
+    faviconProc.stdinEnabled = false
   }
 
   // Friendly app name for the class, shown ahead of the window title as

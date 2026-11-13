@@ -15,7 +15,8 @@ a terminal's process icon uses.
 >
 > What it does with that access: opens both databases read-only, looks up
 > **only the page titles currently on screen**, and returns an image over a
-> pipe. It never enumerates history, and with no browser window open it does
+> pipe. The titles reach it on stdin, not on its command line, which every
+> user on the machine can read. It never enumerates history, and with no browser window open it does
 > not run at all — not even the sweep that looks for profiles. A sweep that
 > finds no profile is the last thing it does that session.
 >
@@ -63,6 +64,8 @@ the profile this was built against, every one resolved and 145 resolved the
 byte-identical icon the true URL would have; the 55 that differed were one
 session of CDN-hosted images sharing titles with their origin site, where the
 origin's mark is the better answer. Unread-count prefixes (`(12) Inbox`) are
-stripped on both sides. Firefox is verified against a reconstructed profile
+stripped on both sides, and only a count is: `(Draft) Inbox` is another page.
+Of two icons the same size, the one stored last wins, every time; that order
+came after this measurement and it has not been taken again. Firefox is verified against a reconstructed profile
 rather than a real one, its WAL included: with a live writer holding 398 of 399
 rows uncheckpointed, all 399 are read and not one byte of the profile changes.

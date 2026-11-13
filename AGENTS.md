@@ -235,7 +235,9 @@ may be changed here:
 - **Only the titles it is handed.** It must never enumerate history. The
   difference between "reads the page titles of the windows on screen" and
   "reads your browsing history" is the entire reason this is acceptable in a
-  plugin, and only this code keeps the two apart.
+  plugin, and only this code keeps the two apart. They are handed over on
+  stdin, never as arguments: a command line is readable by every user on the
+  machine, in `/proc/<pid>/cmdline` and so in `ps`.
 - **Every value is a bound parameter.** They all originate in a window title,
   which is a string a remote web page chose.
 

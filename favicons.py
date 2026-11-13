@@ -7,12 +7,23 @@ Two modes, both called by Hud.qml:
         prints `<family><TAB><profile dir>` for every browser profile found.
         Run once per session, on first sight of a browser window.
 
+    favicons.py [--profile <family> <dir>]... --stdin
     favicons.py [--profile <family> <dir>]... -- <title>...
         prints `<index><TAB><mime><TAB><base64>` for every title it resolved,
         and nothing at all for the ones it did not. Indices, not titles, come
         back, so a tab or a stray character in a title cannot break the parse.
         With no --profile it discovers for itself, which is slower but keeps
         the script usable by hand.
+
+        Hud.qml hands the titles over on stdin, NUL-separated (a Wayland title
+        is a C string and cannot hold a NUL), not as arguments: a process's
+        arguments are readable by every user on the machine, in
+        /proc/<pid>/cmdline and so in `ps`, and the page titles of the windows
+        on screen say a fair amount about what someone is doing. `--` and the
+        titles as arguments still work, for a run by hand and for a running
+        shell whose Hud.qml predates this file -- `omarchy plugin update`
+        replaces the script under a shell that keeps its old QML until it
+        restarts.
 
 Why a helper at all, and why this shape:
 
@@ -68,9 +79,16 @@ except ImportError:
 # holds, the row is four strings.
 #
 # `{}` in an icon query is filled with `= ?` or `like ? escape '\'`; see
-# icon_for. Nothing else is ever interpolated -- every value is a bound
+# icon_for. A url query is `select url ... where title = ? ... limit 1`, newest
+# first, and url_for derives the count-badge query from exactly those three
+# pieces. Nothing else is ever interpolated -- every value is a bound
 # parameter, because every value here ultimately comes from a window title,
 # which is a string a remote web page chose.
+#
+# An icon query orders by width, then by what was stored last, so that of two
+# icons the same size -- every 16px or 32px icon on a host, in the host-wide
+# fallback -- the same one wins every time, rather than whichever the query
+# plan happened to reach first.
 FAMILIES = {
     # Chromium, Chrome, Brave, Vivaldi, Edge, Helium -- one row covers the
     # whole fork tree, since they all inherit this layout unchanged.
@@ -82,7 +100,8 @@ FAMILIES = {
         "icon_sql": "select fb.image_data from icon_mapping im"
                     " join favicon_bitmaps fb on fb.icon_id = im.icon_id"
                     " where im.page_url {} and fb.image_data is not null"
-                    " order by fb.width desc limit 1",
+                    " order by fb.width desc, fb.last_updated desc, fb.id desc"
+                    " limit 1",
     },
     # Firefox, LibreWolf, Zen, Waterfox, Floorp -- likewise.
     "firefox": {
@@ -94,7 +113,7 @@ FAMILIES = {
                     " join moz_icons_to_pages ip on ip.page_id = p.id"
                     " join moz_icons i on i.id = ip.icon_id"
                     " where p.page_url {} and i.data is not null"
-                    " order by i.width desc limit 1",
+                    " order by i.width desc, i.id desc limit 1",
     },
 }
 
@@ -232,6 +251,11 @@ def like_escape(s):
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def glob_escape(s):
+    """`s` as a GLOB pattern that matches only itself."""
+    return "".join("[" + c + "]" if c in "*?[" else c for c in s)
+
+
 def strip_count(t):
     """Drop a leading unread-count badge: "(12) Inbox" -> "Inbox".
 
@@ -255,18 +279,25 @@ def strip_count(t):
 def url_for(hist, sql, title):
     """The most recently visited URL whose page title is `title`."""
     bare = strip_count(title)
-    attempts = [(sql, title)]
+    attempts = [title]
     if bare != title:
-        attempts.append((sql, bare))
-    # The LIKE exists only for the count badge: it matches a recorded
-    # "(9) Inbox" against a live "(12) Inbox". It runs LAST because "(%) " is a
-    # wildcard and the exact forms above are not.
-    attempts.append((sql.replace("title = ?", "title like ? escape '\\'"),
-                     "(%) " + like_escape(bare)))
-    for q, arg in attempts:
-        row = hist.execute(q, (arg,)).fetchone()
+        attempts.append(bare)
+    for arg in attempts:
+        row = hist.execute(sql, (arg,)).fetchone()
         if row and row[0]:
             return row[0]
+    # The count badge, last: a recorded "(9) Inbox" for a live "(12) Inbox".
+    # The pattern only gathers candidates, newest first; each must strip to
+    # the same bare title by strip_count's own rule, so the badge has to be a
+    # count. This was `like '(%) <title>'` alone, which took any parenthesised
+    # prefix -- "(Draft) Inbox" answered for "Inbox" -- and, LIKE ignoring
+    # case, "(3) INBOX" too. GLOB is case-sensitive, like the exact forms.
+    counted = (sql.replace("select url", "select url, title", 1)
+                  .replace("title = ?", "title glob ?")
+                  .replace("limit 1", "limit 32"))
+    for url, recorded in hist.execute(counted, ("(*) " + glob_escape(bare),)):
+        if url and recorded and strip_count(recorded) == bare:
+            return url
     return None
 
 
@@ -362,12 +393,17 @@ def resolve(family, prof, pending):
 
 
 def parse_args(argv):
-    """--profile <family> <dir> pairs, then --, then the titles."""
+    """--profile <family> <dir> pairs, then the titles: NUL-separated on
+    stdin after --stdin, or as arguments after --."""
     profiles, titles, i = [], [], 0
     while i < len(argv):
         if argv[i] == "--profile" and i + 2 < len(argv):
             profiles.append((argv[i + 1], argv[i + 2]))
             i += 3
+        elif argv[i] == "--stdin":
+            data = sys.stdin.buffer.read().decode("utf-8", "replace")
+            titles = data.split("\0") if data else []
+            break
         elif argv[i] == "--":
             titles = argv[i + 1:]
             break
@@ -385,7 +421,9 @@ def main():
         return
 
     profiles, titles = parse_args(argv)
-    pending = list(enumerate(titles))
+    # Indexed before the empty ones are dropped, so an index still names the
+    # title it was sent as.
+    pending = [(i, t) for i, t in enumerate(titles) if t]
     if not pending:
         return
     # No --profile means this was run by hand; pay for discovery rather than

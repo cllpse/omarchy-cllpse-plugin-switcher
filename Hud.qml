@@ -4883,7 +4883,20 @@ Item {
             id: cornerHot
             anchors.fill: parent
             hoverEnabled: true
-            acceptedButtons: Qt.LeftButton
+            // The right button is taken only so it is never left unhandled --
+            // a right-click here does nothing, as it does anywhere on the strip.
+            //
+            // Left unaccepted, a right press makes Qt synthesize a
+            // QContextMenuEvent at the press position, and on a 1px surface
+            // that position is (0,0). Qt 6.12's delivery agent reads a null
+            // position as "opened from the keyboard" and maps the active focus
+            // item to find one -- unchecked, and this surface never has keyboard
+            // focus, so the item is null and the whole shell segfaults
+            // (QQuickDeliveryAgentPrivate::contextMenuTargets ->
+            // QQuickItem::mapToScene on nullptr; seen 2026-11-12 on a
+            // right-click at the top-left pixel). Qt skips that synthesis when
+            // a MouseArea holds the press, which is all this line is for.
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
 
             onEntered: {
               if (root.opened) return       // already up; the HUD owns the screen
@@ -4894,7 +4907,10 @@ Item {
             // Click-away for the one pixel the HUD's mask gives up here.
             // Without it the screen corners would be the only places where
             // clicking beside the card did not dismiss it.
-            onClicked: if (root.opened) root.dismiss()
+            onClicked: function (mouse) {
+              if (mouse.button !== Qt.LeftButton) return
+              if (root.opened) root.dismiss()
+            }
           }
         }
       }

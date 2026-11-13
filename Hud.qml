@@ -854,17 +854,28 @@ Item {
     command: ["bash", "-c",
       'dirs="$HOME/.icons $HOME/.local/share/icons"; '
       + 'IFS=":"; for d in ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do dirs="$dirs $d/icons"; done; unset IFS; '
-      + '{ for ext in svg png; do '
-      + '  for base in $dirs; do '
-      // Two plain finds rather than one \( -o \) group: inside a QML string
-      // the backslash is eaten by the JS lexer, so the parens reach bash bare
-      // and it exits on a syntax error with an empty stdout -- a silent miss,
-      // which is exactly how this failed the first time.
-      + '    [ -d "$base" ] && find "$base" -path "*/apps/*" -name "*.$ext" 2>/dev/null; '
-      + '    [ -d "$base" ] && find "$base" -path "*/devices/*" -name "*.$ext" 2>/dev/null; '
-      + '  done; '
-      + '  find /usr/share/pixmaps -maxdepth 1 -name "*.$ext" 2>/dev/null; '
-      + 'done; }'
+      // ONE walk of each base, for both directories and both formats at
+      // once. It was two finds per format per base, so every base was walked
+      // four times (224ms against 94 here, startup only). Each path is tagged
+      // with the rank those loops gave it -- svg before png, then the base's
+      // place in $dirs, then apps before devices, then find's own order --
+      // and a stable sort on the tags restores exactly the order they emitted,
+      // so first-hit-wins below keeps the same files: the two indexes were
+      // compared byte for byte, on this machine and on a tree built to test
+      // the ranks.
+      //
+      // The parens are QUOTED, "(" and ")". Escaped, a backslash inside a QML
+      // string is eaten by the JS lexer, the parens reach bash bare, and it
+      // exits on a syntax error with an empty stdout -- a silent miss, which is
+      // how a grouped find failed here the first time.
+      + '{ n=0; for base in $dirs; do n=$((n + 1)); '
+      + '[ -d "$base" ] && find "$base" "(" -path "*/apps/*" -o -path "*/devices/*" ")"'
+      + ' "(" -name "*.svg" -o -name "*.png" ")" 2>/dev/null'
+      + " | awk -v b=$n '{ print ($0 ~ /[.]svg$/ ? 0 : 1), b, (index($0, \"/apps/\") ? 0 : 1), NR, $0 }'; "
+      + 'done; '
+      + 'find /usr/share/pixmaps -maxdepth 1 "(" -name "*.svg" -o -name "*.png" ")" 2>/dev/null'
+      + " | awk -v b=$((n + 1)) '{ print ($0 ~ /[.]svg$/ ? 0 : 1), b, 0, NR, $0 }'; }"
+      + ' | sort -s -n -k1,1 -k2,2 -k3,3 -k4,4 | cut -d" " -f5-'
       // Collapse to one line per NAME before any of it crosses into QML.
       //
       // The sweep walks ~34k files and hands back 9106 paths, of which

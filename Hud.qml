@@ -569,7 +569,11 @@ Item {
   }
 
   // Called by omarchy-shell when it hides the panel.
+  // How many times close() has run -- see dismiss().
+  property int closeCount: 0
+
   function close() {
+    root.closeCount++
     root.opened = false
     root.stayPut = false
     root.pointerSeen = false
@@ -590,9 +594,15 @@ Item {
     root.pendingSteps = 0
     root.pendingCommit = false
     idleTimer.stop()
+    var closes = root.closeCount
     if (root.shell && typeof root.shell.hide === "function")
       root.shell.hide(root.pluginId)
-    root._rebuild() // unfreeze: catch anything that changed while it was up
+    // The shell's hide() calls close() on the spot (shell.qml, invokeIfLoaded),
+    // and close() rebuilds, so rebuilding here as well did it twice. Only a
+    // hide that never reached close() -- no shell, or a plugin it does not
+    // know -- leaves the rebuild to this.
+    if (root.closeCount === closes)
+      root._rebuild() // unfreeze: catch anything that changed while it was up
   }
 
   function commit() {
@@ -654,9 +664,27 @@ Item {
   // viewBox, so that all of them fill their box alike. That is also why no
   // theme hook is needed, and why these can live in a plugin at all -- nothing
   // is baked per theme, so nothing goes stale. See AGENTS.md before adding one.
+  //
+  // A PATH, for find, FileView and python3, so it has to be decoded. Qt prints
+  // the URL with spaces and non-ASCII decoded but "%" and "#" escaped (%25,
+  // %23), so the bare substring sent all three looking for a directory that
+  // does not exist on any machine whose path holds one -- measured on Qt 6
+  // with a directory named "jørgen 100% #1". decodeURIComponent cannot fail on
+  // what Qt prints (a literal "%" always comes out as %25); the catch is for a
+  // URL from somewhere else.
   readonly property string pluginRoot: {
     var u = String(Qt.resolvedUrl("."))
-    return u.indexOf("file://") === 0 ? u.substring(7) : u
+    if (u.indexOf("file://") !== 0) return u
+    try { return decodeURIComponent(u.substring(7)) } catch (e) { return u.substring(7) }
+  }
+
+  // A local path as a file: URL, for an Image source. Every segment
+  // percent-encoded, because the URL parser takes "#" for the start of a
+  // fragment and "%" for an escape: "file://" + a path holding either named
+  // another file, and the tile kept its glyph with nothing logged to say why.
+  // Plain names come out unchanged.
+  function _fileUrl(path) {
+    return "file://" + String(path).split("/").map(encodeURIComponent).join("/")
   }
   property var pluginIconIndex: ({})
 
@@ -683,7 +711,7 @@ Item {
       if (dot <= 0) continue
       var name = file.substring(0, dot)
       if (idx[name] !== undefined) continue
-      idx[name] = "file://" + pth
+      idx[name] = root._fileUrl(pth)
     }
     root.pluginIconIndex = idx
   }
@@ -912,7 +940,7 @@ Item {
       var name = dot > 0 ? file.substring(0, dot) : file
       // First hit wins and the svg pass runs first, so a scalable icon outranks
       // a raster of the same name -- AppLibrary's rule, kept deliberately.
-      if (name.length > 0 && idx[name] === undefined) idx[name] = "file://" + pth
+      if (name.length > 0 && idx[name] === undefined) idx[name] = root._fileUrl(pth)
     }
     root.vendorIndex = idx
   }
@@ -1075,7 +1103,7 @@ Item {
       // placed outranks anything synced in beside it.
       var name = f.substring(0, dot)
       if (idx[name] !== undefined) continue
-      idx[name] = "file://" + pth
+      idx[name] = root._fileUrl(pth)
     }
     root.iconIndex = idx
   }
@@ -1851,7 +1879,21 @@ Item {
   //    a valuesChanged signal instead deadlocks the already-populated case --
   //    the signal has already been and gone, and the list stays empty forever.
   //    That was a real bug here, not a hypothetical.
-  Component.onCompleted: { iconScan.running = true; vendorScan.running = true; pluginIconScan.running = true; Hyprland.refreshToplevels(); root._rebuild() }
+  //
+  // The refresh needs its rebuild SCHEDULED as well, the way every other
+  // refresh here has one (see open()'s cold path). The plain _rebuild() runs
+  // at once, before the refresh it follows can have landed, and when the
+  // toplevels are there but their lastIpcObject is not yet filled in it finds
+  // nothing; the refresh then fills them in without firing valuesChanged, so
+  // nothing rebuilt again until the first open or an unrelated event.
+  Component.onCompleted: {
+    iconScan.running = true
+    vendorScan.running = true
+    pluginIconScan.running = true
+    Hyprland.refreshToplevels()
+    root._rebuild()
+    rebuildAfterRefresh.restart()
+  }
 
   // Events that can change the set of windows or their on-screen order. Focus
   // changes are deliberately absent: `activated` already tracks those live, and

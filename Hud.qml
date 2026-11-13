@@ -145,7 +145,9 @@ Item {
 
   // The window a drop just moved, so the highlight can follow it into its new
   // group -- releasing SUPER has to still focus the thing you were dragging,
-  // wherever the re-sort put it.
+  // wherever the re-sort put it. Only for the strip the drop was made in:
+  // closing it clears this, and a strip opened while the drop is still
+  // landing picks its own highlight and keeps it (see _rebuild).
   property string dropFollowAddr: ""
 
   // Placement, deferred.
@@ -157,6 +159,10 @@ Item {
   // records the intent here, and the first rebuild that sees the window on the
   // workspace it asked for works out the distance and closes it.
   property bool dropPlacePending: false
+  // The window being placed. Not dropFollowAddr: the walk goes on after the
+  // strip closes -- SUPER let go mid-drag drops and closes at once -- while
+  // the highlight follow ends with the strip.
+  property string dropPlaceAddr: ""
   property int dropPlaceWs: -1
   // Where in the group it should end up, 0-based, once it is there.
   property int dropPlaceIndex: -1
@@ -508,6 +514,7 @@ Item {
     root.opened = false
     root.stayPut = false
     root.pointerSeen = false
+    root.dropFollowAddr = ""
     root._dragCancel()
     idleTimer.stop()
     root._rebuild() // unfreeze: catch anything that changed while it was up
@@ -517,6 +524,7 @@ Item {
     root.opened = false
     root.stayPut = false
     root.pointerSeen = false
+    root.dropFollowAddr = ""
     root._dragCancel()
     root.pendingSteps = 0
     root.pendingCommit = false
@@ -1986,6 +1994,23 @@ Item {
     return t.indexOf("0x") === 0 ? t.substring(2) : t
   }
 
+  // Where the tile for `a` (an _addr, or "ws:N") sits in the strip, or -1.
+  function _indexOfAddr(a) {
+    for (var i = 0; i < root.wins.length; i++)
+      if (root._addr(root.wins[i].address) === a) return i
+    return -1
+  }
+
+  // A drop is still landing: its move, its walk and the rebuilds behind them
+  // are let through the freeze until dropUnfreeze runs out, so the strip can
+  // still re-sort under the pointer. A drag that began now would be carrying
+  // an index into a list about to change, so it waits until this is over --
+  // a pressed tile is held by its address meanwhile -- and the drag starts
+  // with the next movement after it.
+  function _landing() {
+    return dropUnfreeze.running
+  }
+
   function _rebuild(force, fromRefresh) {
     // Ahead of the freeze below, on purpose. The MODEL is frozen while the
     // strip is up, but faviconIndex is a root property the delegates bind
@@ -2130,17 +2155,26 @@ Item {
     // The whole point: only touch the model when something actually changed.
     // An unchanged assignment re-runs every tile's bindings for nothing, and
     // one of another length resets the view.
-    if (!root._sameWins(out, root.wins)) root.wins = out
+    //
+    // While the strip is up the highlight stays on the window it is on, not on
+    // whatever slides into its place. The model only changes under an open
+    // strip while a drop lands, and a strip opened in that time -- or the
+    // drop's own strip after the user has moved the highlight on -- keeps its
+    // choice. A drop's follow, below, overrides it in the drop's strip.
+    if (!root._sameWins(out, root.wins)) {
+      var held = root.opened && root.index >= 0 && root.index < root.wins.length
+        ? root._addr(root.wins[root.index].address) : ""
+      root.wins = out
+      var at = held !== "" ? root._indexOfAddr(held) : -1
+      if (at >= 0) root.index = at
+    }
 
     // A drop moved a window; the sort has just put it somewhere else in the
     // strip. Carry the highlight with it, or releasing SUPER focuses whatever
     // slid into the index the dragged tile used to occupy.
     if (root.dropFollowAddr !== "") {
-      for (var f = 0; f < root.wins.length; f++) {
-        if (root._addr(root.wins[f].address) !== root.dropFollowAddr) continue
-        root.index = f
-        break
-      }
+      var f = root._indexOfAddr(root.dropFollowAddr)
+      if (f >= 0) root.index = f
     }
 
     if (!root.listPending) return
@@ -2669,7 +2703,8 @@ Item {
     root.dropPlaceWs = ws
     root.dropPlaceLastAt = -1
     root.dropPlaceSteps = 0
-    root.dropFollowAddr = root._addr(w.address)
+    root.dropPlaceAddr = root._addr(w.address)
+    root.dropFollowAddr = root.dropPlaceAddr
     dropUnfreeze.restart()
 
     if (ws === w.wsId) {
@@ -2852,7 +2887,7 @@ Item {
     if (!root.dropPlacePending) return
     var i = -1
     for (var k = 0; k < arr.length; k++) {
-      if (root._addr(arr[k].address) === root.dropFollowAddr) { i = k; break }
+      if (root._addr(arr[k].address) === root.dropPlaceAddr) { i = k; break }
     }
     if (i < 0) return
     var w = arr[i]
@@ -4438,10 +4473,12 @@ Item {
         // with the keyboard.
         hoverEnabled: true
 
-        // The tile under the press, if it is one that can be dragged at all --
-        // a workspace tile is a destination, never cargo. -1 means this press
-        // can only ever end up a click.
-        property int dragCandidate: -1
+        // The window tile under the press, by its address, if it is one that
+        // can be dragged at all -- a workspace tile is a destination, never
+        // cargo. "" means this press can only ever end up a click. An address
+        // rather than an index, because a drop still landing can re-sort the
+        // strip between the press and the drag -- see _landing.
+        property string dragCandidate: ""
         property real pressX: 0
         property real pressY: 0
 
@@ -4457,7 +4494,7 @@ Item {
           tiles.pressY = mouse.y
           var i = root._cellAt(tiles.lx(mouse.x))
           tiles.dragCandidate =
-            (i >= 0 && root.wins[i].kind === "window") ? i : -1
+            (i >= 0 && root.wins[i].kind === "window") ? root._addr(root.wins[i].address) : ""
         }
 
         onPositionChanged: function (mouse) {
@@ -4472,14 +4509,17 @@ Item {
             return
           }
 
-          if (tiles.dragCandidate >= 0 && (mouse.buttons & Qt.LeftButton)) {
+          if (tiles.dragCandidate !== "" && (mouse.buttons & Qt.LeftButton)) {
             // Qt's own threshold rather than a number of our own, so the strip
             // agrees with everything else on this desktop about where a click
             // stops being a click. 8px here.
             var dx = mouse.x - tiles.pressX
             var dy = mouse.y - tiles.pressY
             if (Math.sqrt(dx * dx + dy * dy) < Qt.styleHints.startDragDistance) return
-            root._dragStart(tiles.dragCandidate)
+            if (root._landing()) return
+            var di = root._indexOfAddr(tiles.dragCandidate)
+            if (di < 0) { tiles.dragCandidate = ""; return }
+            root._dragStart(di)
             root._dragTo(tiles.lx(mouse.x), mouse.x + list.x, mouse.y + list.y)
             return
           }
@@ -4501,7 +4541,7 @@ Item {
         // MouseArea emits `clicked` on release however far the pointer
         // travelled in between.
         onReleased: function (mouse) {
-          tiles.dragCandidate = -1
+          tiles.dragCandidate = ""
           if (root.dragging) { root._dragDrop(); return }
           var idx = root._cellAt(tiles.lx(mouse.x))
           if (idx < 0) return
@@ -4513,7 +4553,7 @@ Item {
 
         // The grab can be taken away -- the surface unmapping under a held
         // button, for one. Nothing in the hand then, and nothing dropped.
-        onCanceled: { tiles.dragCandidate = -1; root._dragCancel() }
+        onCanceled: { tiles.dragCandidate = ""; root._dragCancel() }
 
         // Wheel scrolls the strip sideways when it overflows.
         //
@@ -4780,6 +4820,9 @@ Item {
                 var dx = p.x - grip.pressX
                 var dy = p.y - grip.pressY
                 if (Math.sqrt(dx * dx + dy * dy) < Qt.styleHints.startDragDistance) return
+                // Not while a drop lands: a re-arrange in flight renumbers
+                // the groups, and the id taken here would name another one.
+                if (root._landing()) return
                 root._wsDragStart(modelData.wsId)
               }
               root._wsDragTo(p.x, p.y)

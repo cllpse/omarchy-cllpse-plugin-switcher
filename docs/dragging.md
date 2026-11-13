@@ -12,6 +12,11 @@ Dragging shows a caret at the boundary the window would land on. Drop outside
 the card and nothing happens. The strip auto-scrolls when you drag against
 either edge.
 
+A drop takes a moment to land: the move, any steps into place, and the strip
+re-sorting to show where the window went, about half a second in all. A tile
+or a handle picked up in that time starts moving once the drop has landed, so
+that what is in your hand cannot change under it.
+
 Arranging works on a workspace laid out as one row or one column. A workspace
 mixing horizontal and vertical splits has no ordering a single strip of tiles
 could point at, and none is invented — the move simply stops when the layout

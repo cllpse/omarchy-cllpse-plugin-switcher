@@ -28,6 +28,10 @@ Item {
   property bool opened: false
   property int index: 0
   property var wins: []
+  // What a tile reads while its index is past the end of `wins` -- see the
+  // strip's delegate. The shape of an entry, describing nothing.
+  readonly property var noTile: ({ kind: "", address: "", title: "", cls: "", ws: "",
+    wsId: -1, x: -1, y: -1, w: 0, h: 0, floating: false, fullscreen: false, pos: "" })
   // next/prev presses that land before the first window list has loaded, summed
   // (+1 next, -1 prev). Applied as the starting offset once the list is in, so
   // a quick double-tap during that ~10ms window isn't lost.
@@ -2084,20 +2088,22 @@ Item {
     // A placement walk steps off THIS list, and the model is deliberately left
     // alone until the walk is over.
     //
-    // Assigning it resets the ListView and takes every delegate with it --
-    // measured on a nine-tile strip, one reorder is create 9 / destroy 9 -- and
-    // a walk would pay that once per step, so a three-place move would blink
-    // the whole strip three times while the user watches it rearrange. The walk
-    // does not need the model to do its work, only a current list, which is
-    // exactly what `out` is. So it steps off `out` and the strip updates once,
-    // at the end, showing where the window came to rest.
+    // Assigning it used to reset the ListView and take every delegate with it
+    // -- measured on a nine-tile strip, one reorder was create 9 / destroy 9 --
+    // so a three-place move blinked the whole strip three times while the user
+    // watched it rearrange. The view now takes a count and rebinds instead (see
+    // `list`), but each step would still show the window part way there. The
+    // walk does not need the model to do its work, only a current list, which
+    // is exactly what `out` is. So it steps off `out` and the strip updates
+    // once, at the end, showing where the window came to rest.
     if (root.dropPlacePending) {
       root._placeStep(out)
       if (root.dropPlacePending) return
     }
 
     // The whole point: only touch the model when something actually changed.
-    // An unchanged assignment resets the ListView and churns delegates.
+    // An unchanged assignment re-runs every tile's bindings for nothing, and
+    // one of another length resets the view.
     if (!root._sameWins(out, root.wins)) root.wins = out
 
     // A drop moved a window; the sort has just put it somewhere else in the
@@ -3697,7 +3703,15 @@ Item {
         // glyph for a frame before the icon appears. Cheap: the strip is a
         // handful of cells, never a long list.
         cacheBuffer: Math.max(card.stripW, 1)
-        model: root.wins
+        // A COUNT, not root.wins itself. Handed the array, the view resets on
+        // every new list -- and a new list follows any title change, by far
+        // the commonest change there is -- destroying and rebuilding every
+        // tile (create 9 / destroy 9 on a nine-tile strip; see _rebuild), in
+        // the background, all session long. Handed the length, a list of the
+        // same length rebinds each tile to its entry through slot.win, and a
+        // tile whose entry did not change keeps everything it has, its icon
+        // Images included. Only a window opening or closing resets it.
+        model: root.wins.length
         currentIndex: root.index
         onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
@@ -3714,6 +3728,11 @@ Item {
         // can live without the tiles themselves changing width.
         delegate: Item {
           id: slot
+          // This tile's entry in root.wins. Guarded: the list can be replaced
+          // by a shorter one a moment before the view resets, and an index
+          // past its end would otherwise fail every binding below.
+          readonly property var win: index >= 0 && index < root.wins.length
+            ? root.wins[index] : root.noTile
           readonly property bool groupStart: root._groupStart(index)
           width: card.cellW + (slot.groupStart ? card.groupGap : 0)
           height: list.height
@@ -3747,7 +3766,7 @@ Item {
             // like two copies of the same window. A workspace carried by its
             // handle fades the same way, every tile of it.
             opacity: (root.dragging && index === root.dragIndex)
-              || (root.wsDragging && modelData.wsId === root.wsDragId) ? 0.3 : 1
+              || (root.wsDragging && slot.win.wsId === root.wsDragId) ? 0.3 : 1
 
             // The selection: the menu's selected fill and selected-border,
             // faded rather than switched. The tile losing the selection fades
@@ -3819,9 +3838,9 @@ Item {
                 // Resolved once from the cached index, never probed. hasIcon is
                 // the only thing the layer, the effect and the glyph below key
                 // off -- deliberately NOT Image.status, see iconFor() above.
-                readonly property string iconUrl: root.iconFor(modelData.cls)
+                readonly property string iconUrl: root.iconFor(slot.win.cls)
                 readonly property bool hasIcon: mark.iconUrl.length > 0
-                readonly property bool isWorkspace: modelData.kind === "workspace"
+                readonly property bool isWorkspace: slot.win.kind === "workspace"
 
                 // What is running inside this terminal, if anything an icon
                 // index can name. Cached exactly as iconUrl is, and for exactly
@@ -3830,7 +3849,7 @@ Item {
                 // four times -- see iconFor() above. This comes from the index
                 // and cannot move while Qt walks the tree.
                 readonly property string processIconUrl:
-                  root.processIconFor(modelData.cls, modelData.title)
+                  root.processIconFor(slot.win.cls, slot.win.title)
                 readonly property bool hasProcessIcon: mark.processIconUrl.length > 0
 
                 // Match the INK, not the canvas -- but only where there IS
@@ -3912,7 +3931,7 @@ Item {
                   // one, and a name mismatch alike: all three leave the class
                   // out of every index, so the tile stays a glyph.
                   visible: !mark.hasIcon && !mark.isWorkspace
-                  text: root.glyphFor(modelData.cls)
+                  text: root.glyphFor(slot.win.cls)
                   textFormat: Text.PlainText
                   font.family: Style.font.menuFamily
                   font.pixelSize: card.iconSize
@@ -4021,9 +4040,9 @@ Item {
               Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: modelData.kind === "workspace"
-                  ? "Workspace " + modelData.wsId
-                  : (root.nameFor(modelData.cls) || root.sanitizeTitle(modelData.title))
+                text: slot.win.kind === "workspace"
+                  ? "Workspace " + slot.win.wsId
+                  : (root.nameFor(slot.win.cls) || root.sanitizeTitle(slot.win.title))
                 // Tops the Column's uniform xs up to card.iconTitleGap. Counted
                 // into card.rowH too, or the taller stack is clipped by the
                 // fixed cell height.
@@ -4067,9 +4086,9 @@ Item {
                 // The character cannot come from the model: it is not in
                 // titleWhitelist, so sanitizeTitle would strip it right back
                 // out. It has to be applied after sanitising, here.
-                text: modelData.kind === "workspace"
+                text: slot.win.kind === "workspace"
                   ? "Empty"
-                  : (root.sanitizeTitle(modelData.title) || "…")
+                  : (root.sanitizeTitle(slot.win.title) || "…")
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 maximumLineCount: 1
@@ -4110,10 +4129,10 @@ Item {
             // anything that reaches that far.
             Rectangle {
               id: posDot
-              readonly property var spot: root._posSpot(modelData.pos)
+              readonly property var spot: root._posSpot(slot.win.pos)
               readonly property real inset: card.padding
               visible: posDot.spot !== null && root.dropReady
-                && root.dropWsId === modelData.wsId
+                && root.dropWsId === slot.win.wsId
               width: root._snapPx(card.ruleStroke * 2.5)
               height: posDot.width
               radius: posDot.width / 2

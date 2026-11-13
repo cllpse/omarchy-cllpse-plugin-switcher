@@ -106,6 +106,13 @@ Whatever lands in the third place becomes workspace 3, so `SUPER+3` and the
 bar's third pip go to it. On a strip of 1 to 5 plus an 8, the last place is 8,
 so dragging 8 to the front makes the old 5 the new 8.
 
+With more than one monitor, Omarchy 4.5 gives each its own block of ten
+workspaces: 1 to 10 for one, 11 to 20 for the next. A workspace moves only
+among its own monitor's places, and the boundaries in another monitor's block
+offer nothing. Renumbering moves no workspace to another screen, so one given
+a number from another monitor's block would stay where it is under that
+monitor's number.
+
 **Nothing about a workspace changes but its number**: not its windows, not its
 layout or its split sizes, not whether it is the one on screen. No window moves.
 Hyprland 0.56 can renumber a workspace in place (`hl.dsp.workspace.change_id`),

@@ -286,14 +286,70 @@ Item {
   // after this long with no next/prev activity, so a stuck HUD can't linger.
   readonly property int idleTimeoutMs: 30000
 
-  // How many empty workspaces get a tile of their own.
+  // How many empty workspaces get a tile of their own, counted from the start
+  // of each monitor's block (workspaceBases).
   //
-  // Matched to what Omarchy's bar seeds: Workspaces.qml:23 starts from
-  // [1, 2, 3, 4, 5] and only grows past that for workspaces that actually
-  // exist. Anything above 5 that exists is occupied, so its windows already
-  // put it in the strip -- padding to the same 5 keeps the two showing the
-  // same set of blank desktops without a second source of truth.
+  // Matched to what Omarchy's bar seeds: its workspaceIds() (Workspaces.qml)
+  // starts from the first five of the monitor's own block and only grows past
+  // that for workspaces that actually exist. Past the fifth, a workspace gets
+  // a tile once it holds a window, so the two show the same set of blank
+  // desktops without a second source of truth -- bar a workspace past the
+  // fifth that is empty and on screen, which has a pip and no tile.
   readonly property int emptyWorkspaceSlots: 5
+
+  // Where each plugged-in monitor's workspaces begin, less one: [0] for
+  // 1-10, [0, 10] with a second monitor on 11-20.
+  //
+  // Omarchy 4.5 gives every monitor a block of ten of its own
+  // (default/hypr/monitor-workspaces.lua) and keeps which block is whose in a
+  // state file its bar reads too: a line per monitor ever seen,
+  // `<block> TAB <connector> TAB <identity>`, the connector empty unless it is
+  // plugged in now. Before 4.5 there is no file, no blocks, and this stays
+  // [0], which is 1-5 as it always was.
+  //
+  // With blocks, a workspace is re-arranged only among its own monitor's
+  // places. Renumbering moves no workspace between monitors, so one renumbered
+  // into another monitor's block would stay on its own screen under the other
+  // monitor's number -- see _wsSlotInBlock.
+  property var workspaceBases: [0]
+  property bool workspaceBlocks: false
+  // Omarchy's SLOTS: how many workspaces a block holds.
+  readonly property int workspaceBlockSize: 10
+
+  FileView {
+    path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state"))
+      + "/omarchy/monitor-workspaces"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root._applyWorkspaceBlocks(text(), true)
+    onLoadFailed: root._applyWorkspaceBlocks("", false)
+  }
+
+  function _applyWorkspaceBlocks(text, present) {
+    var bases = []
+    var lines = String(text || "").split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      var f = lines[i].split("\t")
+      // Plugged in now, and a real output. Hyprland's FALLBACK stands in for
+      // a few seconds while a modeset drops the link, and is handed a block
+      // like any monitor.
+      if (f.length < 3 || f[1] === "" || f[1] === "FALLBACK") continue
+      var block = parseInt(f[0], 10)
+      var base = block * root.workspaceBlockSize
+      if (block >= 0 && bases.indexOf(base) === -1) bases.push(base)
+    }
+    if (bases.length === 0) bases = [0]
+    bases.sort(function (x, y) { return x - y })
+    var changed = !root._sameKeys(bases, root.workspaceBases) || root.workspaceBlocks !== present
+    root.workspaceBases = bases
+    root.workspaceBlocks = present
+    if (changed) Qt.callLater(root._rebuild)
+  }
+
+  function _blockOf(wsId) {
+    return Math.floor((wsId - 1) / root.workspaceBlockSize)
+  }
 
   // Whether the strip dims the desktop behind the card. Off: the card sits
   // straight on the desktop, separated from it by its border alone.
@@ -2118,23 +2174,26 @@ Item {
     // by its address, and commit() branches on kind. The history used to match
     // live window addresses only and never hit one of these, which is what
     // left a blank desktop out of SUPER+TAB's back-and-forth.
-    for (var w = 1; w <= root.emptyWorkspaceSlots; w++) {
-      if (occupied[w]) continue
-      out.push({
-        kind: "workspace",
-        address: "ws:" + w,
-        title: "Empty",
-        cls: "",
-        ws: String(w),
-        wsId: w,
-        x: -1,
-        y: -1,
-        w: 0,
-        h: 0,
-        floating: false,
-        fullscreen: false,
-        pos: ""
-      })
+    var bases = root.workspaceBases
+    for (var b = 0; b < bases.length; b++) {
+      for (var w = bases[b] + 1; w <= bases[b] + root.emptyWorkspaceSlots; w++) {
+        if (occupied[w]) continue
+        out.push({
+          kind: "workspace",
+          address: "ws:" + w,
+          title: "Empty",
+          cls: "",
+          ws: String(w),
+          wsId: w,
+          x: -1,
+          y: -1,
+          w: 0,
+          h: 0,
+          floating: false,
+          fullscreen: false,
+          pos: ""
+        })
+      }
     }
 
     // Order of appearance: workspace first (ascending id, matching the bar),
@@ -2327,8 +2386,8 @@ Item {
   // Where you are has to come first. On an empty workspace `activated` is
   // still set on the window you left (see focusHistory), and reading that
   // opened the strip measuring from a window you were no longer on. It is
-  // still the anchor for an empty workspace with no tile (above 5), there
-  // being nothing nearer.
+  // still the anchor for an empty workspace with no tile (past the fifth of
+  // its block), there being nothing nearer.
   function _activeIndex() {
     var here = root._hereIndex()
     if (here >= 0) return here
@@ -3044,8 +3103,8 @@ Item {
 
   // The tile for where you are: the empty workspace on screen if you are on
   // one, else the focused window. -1 when neither is on the strip -- an empty
-  // workspace above 5 among them, though `activated` still names the window
-  // you left (see _hereKey).
+  // workspace past the fifth of its block among them, though `activated`
+  // still names the window you left (see _hereKey).
   function _hereIndex() {
     var want = []
     var ws = Hyprland.focusedWorkspace
@@ -3080,9 +3139,22 @@ Item {
       var j = 0
       for (var k = 0; k < root.groups.length; k++)
         if (lx >= root._groupMid(root.groups[k])) j++
-      root.wsDropSlot = j
+      root.wsDropSlot = root._wsSlotInBlock(j) ? j : -1
     }
     idleTimer.restart()
+  }
+
+  // Whether boundary j -- between group j - 1 and group j -- is a place for
+  // the workspace in the hand: one beside a group of its own monitor's block,
+  // which takes in either end of the block. Every boundary is, without blocks.
+  // See workspaceBases.
+  function _wsSlotInBlock(j) {
+    var g = root.groups
+    var from = root.wsDragGroup
+    if (!root.workspaceBlocks || from < 0) return true
+    var block = root._blockOf(g[from].wsId)
+    return (j > 0 && root._blockOf(g[j - 1].wsId) === block)
+      || (j < g.length && root._blockOf(g[j].wsId) === block)
   }
 
   function _wsDragCancel() {

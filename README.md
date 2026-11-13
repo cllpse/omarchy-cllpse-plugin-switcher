@@ -9,7 +9,9 @@ focus it, or drag one onto another workspace to move it there.
 ![The switcher strip](preview.png)
 
 - **Tiles are grouped by workspace**, sorted by on-screen position, with a rule
-  between groups. Empty workspaces get a tile of their own.
+  between groups. Empty workspaces get a tile of their own: the first five,
+  as Omarchy's bar shows them, and on Omarchy 4.5 with more than one monitor
+  the first five of each monitor's own block of ten.
 - **`SUPER+TAB` alternates**, like every Alt-Tab: the first tap lands on the
   window or empty workspace you came from, further taps walk the strip. If that
   place is gone, the tap goes to the one before it. The tiles are never

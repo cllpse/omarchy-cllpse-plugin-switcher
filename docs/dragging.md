@@ -105,14 +105,22 @@ anything changes, and if any step is refused the chunk puts every number back.
 Two things have to be carried along by hand:
 
 - **The layout.** Omarchy's layout toggle (`omarchy-hyprland-workspace-layout-toggle`,
-  `SUPER+L` by default) keeps dwindle or scrolling per workspace *number*, as a
-  Hyprland rule and as a file in `~/.local/state/omarchy/workspace-layouts/`.
-  A renumbered workspace would take its new number's layout, and a layout
-  change rebuilds a workspace's tiling from scratch. So the plugin sets each
-  workspace's layout on its new number where that differs, and moves the files
-  to match, written in the toggle's own format, so a config reload keeps the
-  layout too. This is the only file the plugin writes, and only when one of
-  those files is involved or a layout differs from `general:layout`.
+  `SUPER+L` by default) keeps a layout per workspace *number*, as a file in
+  `~/.local/state/omarchy/workspace-layouts/`. A renumbered workspace would
+  take its new number's layout, and a layout change rebuilds a workspace's
+  tiling from scratch. Since Omarchy 4.5 that layout is a *mode*: dwindle,
+  scrolling or floating, tracked by Omarchy itself and saved as
+  `o.workspace_mode({ workspace = "3", mode = "floating" })`, with the mode of
+  every workspace that has no file of its own in `default.lua`. Floating is
+  not a Hyprland layout, so no rule can carry it. The plugin hands each
+  workspace's mode to Omarchy's own `o.workspace_mode` on its new number, the
+  call `SUPER+L` makes, so a floating workspace stays floating and a tiled one
+  keeps its tiling, and moves the files to match in the toggle's own format,
+  so a config reload keeps every mode too. On Omarchy before 4.5, which has
+  no modes, it sets the layout as a Hyprland rule where that differs and
+  writes the files in that version's format. These files are the only ones the
+  plugin writes, and only when one of them is involved or a mode differs from
+  the default (`default.lua`'s, or `general:layout` without one).
 - **Omarchy's bar.** Quickshell 0.3.1 ignores Hyprland's `changeworkspaceid`
   event, so on its own the bar would go on showing the old numbers occupied and
   the wrong one lit. After each renumbering the plugin refreshes Quickshell's

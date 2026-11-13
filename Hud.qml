@@ -3021,18 +3021,39 @@ Item {
   //
   // A workspace's LAYOUT then has to follow it, which the renumbering alone
   // does not do. Omarchy's layout toggle (omarchy-hyprland-workspace-layout-
-  // toggle) keeps dwindle or scrolling per workspace NUMBER, as a workspace
-  // rule and as a state file per id that is loaded on every config load. The
-  // renumbering re-applies rules by the new id (workspaceChangeIDUpdatesRules,
-  // hyprtester), and a workspace whose layout changes is rebuilt from scratch
+  // toggle, SUPER+L) keeps a layout per workspace NUMBER, and a workspace that
+  // changes number would take its new number's. The renumbering re-applies
+  // rules by the new id (workspaceChangeIDUpdatesRules, hyprtester), and a
+  // workspace whose layout changes is rebuilt from scratch
   // (CWorkspaceAlgoMatcher::updateWorkspaceLayouts skips one only when the
   // layout is the same), so a scrolling workspace moved onto a dwindle number
-  // would lose its arrangement. So each workspace's layout is set as a rule on
-  // its new id where that differs from what the id already has, and the state
-  // files are moved to match, rewritten in the toggle's own format, so a reload
-  // keeps it. Rules and renumbering land in the same pass: Hyprland only
-  // schedules the refresh that applies them. All files are read before any is
-  // written, because the places are swapped among themselves.
+  // would lose its arrangement.
+  //
+  // Omarchy 4.5 made that layout a MODE -- dwindle, scrolling or floating --
+  // held by its own tracker (default/hypr/workspace-modes.lua). Floating is not
+  // a Hyprland layout: the tracker floats a floating workspace's windows itself
+  // and remembers which ids float, so a rule alone cannot carry it, and a
+  // floating workspace moved to a number the tracker takes for tiled would
+  // have its windows tiled the next time anything was arranged there. Each
+  // mode is saved as <id>.lua in ~/.local/state/omarchy/workspace-layouts,
+  // holding `o.workspace_mode({ workspace = "<id>", mode = "<mode>" })`, and a
+  // workspace with no file follows the default, which default.lua holds as
+  // `o.workspace_mode({ default = "<mode>" })` or general:layout gives when it
+  // is absent. Those files are read back here exactly as Omarchy's own
+  // omarchy-hyprland-workspace-layout-current reads them.
+  //
+  // So each workspace's mode goes to its new id through o.workspace_mode
+  // itself, the call the toggle makes: it sets the tiled layout as a rule
+  // (floating keeps whatever tiled layout the id has), tells the tracker, and
+  // brings the windows in line. Before 4.5 there is no o.workspace_mode and no
+  // floating, and the layout is set as a plain rule where it differs, as it
+  // always was. A live workspace keeps the tiled layout it has on screen; a
+  // floating one keeps floating. The state files move to match, rewritten in
+  // the format the installed toggle writes, so a reload keeps every mode too.
+  // Rules and renumbering land in the same pass: Hyprland only schedules the
+  // refresh that applies them. All files are read before any is written,
+  // because the places are swapped among themselves, and the file of an id
+  // nothing moves from is never touched.
   function _wsOrderChunk(moves) {
     var pairs = []
     for (var i = 0; i < moves.length; i++)
@@ -3058,20 +3079,32 @@ Item {
       '    live[#live + 1] = { m[1], m[2], w.tiled_layout }',
       '  end',
       'end',
+      'local modal = type(o) == "table" and type(o.workspace_mode) == "function"',
       'local dir = os.getenv("XDG_STATE_HOME")',
       'if dir == nil or dir == "" then dir = os.getenv("HOME") .. "/.local/state" end',
       'dir = dir .. "/omarchy/workspace-layouts/"',
+      'local function slurp(name)',
+      '  local f = io.open(dir .. name .. ".lua", "r")',
+      '  if not f then return nil end',
+      '  local s = f:read("a") or ""',
+      '  f:close()',
+      '  return s',
+      'end',
       'local default = hl.get_config("general.layout")',
+      'local d = slurp("default")',
+      'default = d and d:match(\'default%s*=%s*"([a-z]+)"\') or default',
       'local saved, layout = {}, {}',
       'for _, m in ipairs(moves) do',
-      '  local f = io.open(dir .. m[1] .. ".lua", "r")',
-      '  if f then',
-      '    local s = f:read("a") or ""',
-      '    f:close()',
-      '    saved[m[1]] = s:match(\'layout%s*=%s*"([^"]+)"\') or default',
+      '  local s = slurp(m[1])',
+      '  if s then',
+      '    saved[m[1]] = s:match(\'mode%s*=%s*"([a-z]+)"\')',
+      '      or s:match(\'layout%s*=%s*"([a-z]+)"\') or default',
       '  end',
+      '  layout[m[1]] = saved[m[1]] or default',
       'end',
-      'for _, m in ipairs(live) do layout[m[1]] = m[3] end',
+      'for _, m in ipairs(live) do',
+      '  if m[3] and layout[m[1]] ~= "floating" then layout[m[1]] = m[3] end',
+      'end',
       'local parked, placed = {}, {}',
       'local ok = true',
       'for _, m in ipairs(live) do',
@@ -3090,15 +3123,21 @@ Item {
       '  return',
       'end',
       'for _, m in ipairs(moves) do',
-      '  local l = layout[m[1]] or saved[m[1]] or default',
-      '  if l ~= (saved[m[2]] or default) then',
+      '  local l = layout[m[1]]',
+      '  if modal then',
+      '    pcall(o.workspace_mode, { workspace = tostring(m[2]), mode = l })',
+      '  elseif l ~= (saved[m[2]] or default) then',
       '    pcall(hl.workspace_rule, { workspace = tostring(m[2]), layout = l })',
       '  end',
       '  local path = dir .. m[2] .. ".lua"',
       '  if saved[m[1]] or l ~= default then',
       '    local f = io.open(path, "w")',
       '    if f then',
-      '      f:write(string.format(\'hl.workspace_rule({ workspace = "%d", layout = "%s" })\\n\', m[2], l))',
+      '      if modal then',
+      '        f:write(string.format(\'o.workspace_mode({ workspace = "%d", mode = "%s" })\\n\', m[2], l))',
+      '      else',
+      '        f:write(string.format(\'hl.workspace_rule({ workspace = "%d", layout = "%s" })\\n\', m[2], l))',
+      '      end',
       '      f:close()',
       '    end',
       '  elseif saved[m[2]] then',

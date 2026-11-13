@@ -139,6 +139,12 @@ highlights.
   found. Profiles are found once per
   session (28ms) and cached for it; a lookup is ~17ms, of which under half a
   millisecond is the query and the rest is Python starting.
+- **The window list is kept up to date from Hyprland's event socket**, so the
+  strip opens on it at once. Swapping two windows, toggling a split and
+  resizing send no event, so each open also asks Hyprland for the list again,
+  over the connection the shell already has. If something moved since the
+  last event, the strip re-sorts a moment after it appears, with the highlight
+  on the same window.
 - **One overlay at a time.** Opening the strip sends
   `custom>>overlay-open>>cllpse.window-switcher` on Hyprland's event socket
   (`hl.dsp.event`), and the strip closes without switching when another

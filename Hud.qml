@@ -55,6 +55,9 @@ Item {
   // loaded"; this flag can.
   property bool listLoaded: false
 
+  // The refresh _openStepped asks for as the strip opens has yet to land.
+  property bool openSettle: false
+
   // ── Drag a tile to another workspace ────────────────────────────────────────
   //
   // Ordinary press / move / release, which the surface only gets because the
@@ -515,6 +518,7 @@ Item {
     root.stayPut = false
     root.pointerSeen = false
     root.dropFollowAddr = ""
+    root.openSettle = false
     root._dragCancel()
     idleTimer.stop()
     root._rebuild() // unfreeze: catch anything that changed while it was up
@@ -525,6 +529,7 @@ Item {
     root.stayPut = false
     root.pointerSeen = false
     root.dropFollowAddr = ""
+    root.openSettle = false
     root._dragCancel()
     root.pendingSteps = 0
     root.pendingCommit = false
@@ -1890,7 +1895,13 @@ Item {
     id: rebuildAfterRefresh
     interval: 40
     repeat: false
-    onTriggered: root._rebuild(false, true)
+    onTriggered: {
+      // The refresh an open asked for is let through the freeze, once. See
+      // _openStepped.
+      var settle = root.openSettle
+      root.openSettle = false
+      root._rebuild(settle, true)
+    }
   }
 
   // Favicons are looked up on the same signal the window list is, one step
@@ -2006,9 +2017,10 @@ Item {
   // still re-sort under the pointer. A drag that began now would be carrying
   // an index into a list about to change, so it waits until this is over --
   // a pressed tile is held by its address meanwhile -- and the drag starts
-  // with the next movement after it.
+  // with the next movement after it. The same holds for the few dozen
+  // milliseconds an open's own refresh takes to come back (openSettle).
   function _landing() {
-    return dropUnfreeze.running
+    return dropUnfreeze.running || root.openSettle
   }
 
   function _rebuild(force, fromRefresh) {
@@ -2030,7 +2042,9 @@ Item {
 
     // Frozen while the strip is on screen: a macOS Cmd-Tab list does not
     // reshuffle under the hand holding it, and re-assigning the model mid-open
-    // is exactly what made the icons flicker.
+    // is exactly what made the icons flicker. The one refresh an open asks for
+    // comes through as `force`, before a hand can be on anything -- see
+    // _openStepped.
     //
     // A drop is the one thing that has to get through. It changed the list
     // ITSELF, deliberately, and freezing it out would leave the tile sitting in
@@ -2158,9 +2172,10 @@ Item {
     //
     // While the strip is up the highlight stays on the window it is on, not on
     // whatever slides into its place. The model only changes under an open
-    // strip while a drop lands, and a strip opened in that time -- or the
-    // drop's own strip after the user has moved the highlight on -- keeps its
-    // choice. A drop's follow, below, overrides it in the drop's strip.
+    // strip as it opens (see _openStepped) and while a drop lands, and a strip
+    // opened in that time -- or the drop's own strip after the user has moved
+    // the highlight on -- keeps its choice. A drop's follow, below, overrides
+    // it in the drop's strip.
     if (!root._sameWins(out, root.wins)) {
       var held = root.opened && root.index >= 0 && root.index < root.wins.length
         ? root._addr(root.wins[root.index].address) : ""
@@ -2403,6 +2418,19 @@ Item {
     list.cancelFlick()
     root.opened = true
     idleTimer.restart()
+
+    // Ask Hyprland for the windows once more. The list is kept warm from the
+    // event socket, but a swap, a split toggle and a resize send nothing --
+    // Hyprland 0.56.2 has neither a socket event nor a Lua one for any of the
+    // three -- so the order and the position dots could be out of date by
+    // exactly those since the last event. The answer is let through the
+    // freeze once (rebuildAfterRefresh, as `force`), and changes the strip
+    // only if something did move: a re-sort a few dozen milliseconds after it
+    // appears, the highlight kept on its window. A request on the socket the
+    // shell already holds, not a process.
+    root.openSettle = true
+    Hyprland.refreshToplevels()
+    rebuildAfterRefresh.restart()
   }
 
   // --- Pointer hover ----------------------------------------------------------

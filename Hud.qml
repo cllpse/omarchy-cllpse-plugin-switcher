@@ -645,6 +645,24 @@ Item {
     return /^code([-_ ]|$)/.test(c) || c.indexOf("vscod") !== -1 || c.indexOf("visualstudio") !== -1
   }
 
+  // Whether any of the names after `cls` is a whole WORD of it: lowercased and
+  // split on everything but letters and digits, so microsoft-edge is
+  // microsoft + edge and app.zen_browser.zen is app + zen + browser + zen.
+  //
+  // For the browser names short enough to turn up inside other words. As
+  // plain substrings, "zen" took zenity's dialogs for a browser and "edge"
+  // took Ledger Live (class "Ledger Live") for Microsoft Edge: named "Edge",
+  // drawn with the Chromium glyph, and its window titles sent to the favicon
+  // lookup. The long names -- chromium, firefox, librewolf and the rest --
+  // stay substrings, since nothing else contains them and a fork may glue
+  // one into a longer class.
+  function _hasWord(cls) {
+    var words = String(cls || "").toLowerCase().split(/[^a-z0-9]+/)
+    for (var i = 1; i < arguments.length; i++)
+      if (words.indexOf(arguments[i]) !== -1) return true
+    return false
+  }
+
   function glyphFor(cls) {
     var c = String(cls || "").toLowerCase()
     function has() {
@@ -659,7 +677,8 @@ Item {
     // hand-placed raster once, dropped when the indexes went SVG-only, so it
     // shows this glyph now. A vector can be dropped in at any time to take it
     // back over.
-    else if (has("chromium", "chrome", "helium", "vivaldi", "brave", "edge", "opera")) g = 0xf268
+    else if (has("chromium", "helium", "vivaldi")
+             || root._hasWord(c, "chrome", "brave", "edge", "opera")) g = 0xf268
     else if (root._isVsCode(c) || has("cursor", "sublime", "jetbrains", "idea", "pycharm", "webstorm", "zed", "vim", "emacs")) g = 0xf121
     else if (has("steam")) g = 0xf1b6
     else if (has("obsidian")) g = 0xf082e                                  // notebook
@@ -1184,13 +1203,11 @@ Item {
   // site's own icon on the tile.
   function _isBrowser(cls) {
     var c = String(cls || "").toLowerCase()
-    return c.indexOf("chromium") !== -1 || c.indexOf("chrome") !== -1
-      || c.indexOf("brave") !== -1 || c.indexOf("vivaldi") !== -1
-      || c.indexOf("edge") !== -1 || c.indexOf("helium") !== -1
-      || c.indexOf("opera") !== -1
+    return c.indexOf("chromium") !== -1 || c.indexOf("vivaldi") !== -1
+      || c.indexOf("helium") !== -1
       || c.indexOf("firefox") !== -1 || c.indexOf("librewolf") !== -1
       || c.indexOf("waterfox") !== -1 || c.indexOf("floorp") !== -1
-      || c.indexOf("zen") !== -1
+      || root._hasWord(c, "chrome", "brave", "edge", "opera", "zen")
   }
 
   // Product names a browser appends to its window title, longest first.
@@ -1604,12 +1621,12 @@ Item {
     else if (has("zen-browser", "zen_browser")) return "Zen"
     else if (has("waterfox")) return "Waterfox"
     else if (has("chromium")) return "Chromium"
-    else if (has("chrome")) return "Chrome"
+    else if (root._hasWord(c, "chrome")) return "Chrome"
     else if (has("helium")) return "Helium"
     else if (has("vivaldi")) return "Vivaldi"
-    else if (has("brave")) return "Brave"
-    else if (has("edge")) return "Edge"
-    else if (has("opera")) return "Opera"
+    else if (root._hasWord(c, "brave")) return "Brave"
+    else if (root._hasWord(c, "edge")) return "Edge"
+    else if (root._hasWord(c, "opera")) return "Opera"
     else if (has("cursor")) return "Cursor"
     else if (root._isVsCode(c)) return "VS Code"
     else if (has("sublime")) return "Sublime Text"

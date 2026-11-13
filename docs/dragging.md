@@ -18,6 +18,14 @@ could point at, and none is invented — the move simply stops when the layout
 declines it. Dropped onto a window instead, there is a second offer that needs
 no ordering, below.
 
+Only tiled windows are arranged. A floating or fullscreen window dropped on a
+workspace goes there and stays where it is, and on an Omarchy 4.5 floating
+workspace that is every window: the window is stepped through the tiling one
+neighbour at a time, and Hyprland takes the same step for a floating window as
+a move to the edge of the screen. Floating windows on the workspace are left
+out of the order a tiled window is stepped into, since no step can take it past
+one.
+
 ## Splitting a window
 
 Over another window's tile, a drop is aimed at that window rather than at a

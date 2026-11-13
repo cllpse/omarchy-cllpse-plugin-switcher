@@ -2652,16 +2652,18 @@ Item {
 
     if (split !== "") { root._splitDrop(w, target, split); return }
 
-    // Slot -> final index. The two differ by one whenever the window is already
-    // in this group and is being moved to the RIGHT of where it sits: taking it
-    // out shifts everything after it down a place, so the boundary it was aimed
-    // at has moved too. Dropping into a group it is not yet part of has no such
-    // shift, and the slot is the index.
+    // Slot -> where among the workspace's TILED windows it should end up: the
+    // number of them, the dragged one aside, whose tiles lie before the slot.
+    // Leaving the dragged one out is what takes care of a move to the right
+    // within its own group, where taking it out shifts the boundary it was
+    // aimed at down a place. Floating and fullscreen windows are left out
+    // because the walk is over the tiling and they are not in it -- see
+    // _walkable.
     var gr = root._groupRange(ws)
-    var occupied = gr[0] >= 0 && root.wins[gr[0]].kind === "window"
-    var m = occupied ? (gr[1] - gr[0] + 1) : 0
-    var j = Math.max(0, Math.min(m, slot))
-    root.dropPlaceIndex = (ws === w.wsId && occupied && j > (i - gr[0])) ? j - 1 : j
+    var before = 0
+    for (var t = gr[0]; t >= 0 && t <= gr[1] && t - gr[0] < slot; t++)
+      if (t !== i && root._walkable(root.wins[t])) before++
+    root.dropPlaceIndex = before
 
     root.dropPlacePending = true
     root.dropPlaceWs = ws
@@ -2858,11 +2860,24 @@ Item {
     // Until the window is actually ON the workspace it was dropped on, this is
     // still looking at the arrangement it is leaving.
     if (w.wsId !== root.dropPlaceWs) return
+    // Read once it has arrived, not at the drop: Omarchy 4.5 floats a window
+    // carried onto a floating workspace and tiles one carried off it, just
+    // after the move. A floating or fullscreen window is not in the tiling, so
+    // there is nowhere to walk it, and a directional move is something else
+    // for it -- Hyprland sends a floating window to the screen edge that way.
+    // It stays where it landed.
+    if (!root._walkable(w)) { root.dropPlacePending = false; return }
 
+    // The walk is over the workspace's tiled windows alone. A floating one
+    // between two tiles is in no position a step could pass, so counting it
+    // left a walk that could never arrive, stepping until it gave up.
     var r = root._groupRange(w.wsId, arr)
-    if (r[0] < 0) { root.dropPlacePending = false; return }
-    var at = i - r[0]
-    var want = Math.max(0, Math.min(r[1] - r[0], root.dropPlaceIndex))
+    var tiled = []
+    for (var t = r[0]; t >= 0 && t <= r[1]; t++)
+      if (root._walkable(arr[t])) tiled.push(t)
+    var at = tiled.indexOf(i)
+    if (at < 0) { root.dropPlacePending = false; return }
+    var want = Math.max(0, Math.min(tiled.length - 1, root.dropPlaceIndex))
 
     if (at === want) { root.dropPlacePending = false; return }   // arrived
 
@@ -2890,7 +2905,9 @@ Item {
     // nothing at all. One row or one column is the whole of the
     // layout-awareness here; a workspace mixing the two is not something a
     // strip of tiles can express, and no attempt is made to.
-    var column = arr[r[0]].x === arr[r[1]].x && arr[r[0]].y !== arr[r[1]].y
+    var first = arr[tiled[0]]
+    var last = arr[tiled[tiled.length - 1]]
+    var column = first.x === last.x && first.y !== last.y
     var forward = want > at
     var dir = column ? (forward ? "d" : "u") : (forward ? "r" : "l")
 
@@ -2902,6 +2919,12 @@ Item {
     // Hold the list open for the next step, and for the one after that.
     dropUnfreeze.restart()
     refreshDebounce.restart()
+  }
+
+  // Whether a window takes part in a workspace's tiling, which is what the
+  // placement walk can move it through.
+  function _walkable(o) {
+    return !!o && o.kind === "window" && !o.floating && !o.fullscreen
   }
 
   // --- Workspace order --------------------------------------------------------

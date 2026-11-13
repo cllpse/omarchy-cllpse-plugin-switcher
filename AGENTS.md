@@ -263,6 +263,9 @@ parameter; a persistent helper answers in 0.40ms but costs 13.8MB resident.
 That sweep is started on **first sight of a browser window**, not in
 `Component.onCompleted` like the other three scans: a session with no browser
 open then never pays the 28ms, and never has its home directory walked at all.
+A sweep that finds no profile ends it for the session: nothing is asked, since
+the helper handed no `--profile` discovers for itself and would walk `$HOME`
+again for every title.
 Activating the switcher spawns nothing — a lookup is triggered by a page title
 changing.
 

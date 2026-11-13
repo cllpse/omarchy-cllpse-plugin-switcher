@@ -135,7 +135,8 @@ highlights.
   window to find profiles, and to `favicons.py` when a browser page title it has
   no answer for appears. **Opening the strip spawns nothing** — a lookup is
   triggered by a page title changing, not by activation, and is skipped when
-  every title on screen already has an answer. Profiles are found once per
+  every title on screen already has an answer, or when no browser profile was
+  found. Profiles are found once per
   session (28ms) and cached for it; a lookup is ~17ms, of which under half a
   millisecond is the query and the rest is Python starting.
 - **One overlay at a time.** Opening the strip sends

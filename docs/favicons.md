@@ -16,7 +16,8 @@ a terminal's process icon uses.
 > What it does with that access: opens both databases read-only, looks up
 > **only the page titles currently on screen**, and returns an image over a
 > pipe. It never enumerates history, and with no browser window open it does
-> not run at all — not even the sweep that looks for profiles.
+> not run at all — not even the sweep that looks for profiles. A sweep that
+> finds no profile is the last thing it does that session.
 >
 > **It writes nothing into your profile**: no database, no journal, no WAL, and
 > not even the read-mark an ordinary read-only SQLite connection leaves behind

@@ -5,7 +5,7 @@ Two modes, both called by Hud.qml:
 
     favicons.py --discover
         prints `<family><TAB><profile dir>` for every browser profile found.
-        Run once at launch, like the plugin's other index sweeps.
+        Run once per session, on first sight of a browser window.
 
     favicons.py [--profile <family> <dir>]... -- <title>...
         prints `<index><TAB><mime><TAB><base64>` for every title it resolved,
@@ -389,7 +389,9 @@ def main():
     if not pending:
         return
     # No --profile means this was run by hand; pay for discovery rather than
-    # answer nothing. Hud.qml always passes them, having swept once at launch.
+    # answer nothing. Hud.qml always passes them, having swept once on first
+    # sight of a browser window, and asks nothing at all when that sweep found
+    # none -- otherwise every title would land here and walk $HOME again.
     if not profiles:
         profiles = discover()
 

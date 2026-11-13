@@ -1428,12 +1428,9 @@ Item {
     return true
   }
 
-  function _refreshFavicons() {
-    // Re-arm rather than drop. The timer has already fired by the time this
-    // runs, so returning outright would leave the badge missing until some
-    // unrelated event happened to restart it -- which on a quiet desktop can
-    // be a long time.
-    if (faviconProc.running) { faviconDebounce.restart(); return }
+  // Every browser page title on screen, once each, in toplevel order: what a
+  // lookup would ask about. Web apps are left out -- see processIconFor.
+  function _faviconKeysNow() {
     var vs = Hyprland.toplevels.values
     var keys = []
     var seen = ({})
@@ -1450,6 +1447,19 @@ Item {
       seen[k] = 1
       keys.push(k)
     }
+    return keys
+  }
+
+  // The browser titles the debounce was last restarted for. See _rebuild.
+  property var faviconSeen: []
+
+  function _refreshFavicons() {
+    // Re-arm rather than drop. The timer has already fired by the time this
+    // runs, so returning outright would leave the badge missing until some
+    // unrelated event happened to restart it -- which on a quiet desktop can
+    // be a long time.
+    if (faviconProc.running) { faviconDebounce.restart(); return }
+    var keys = root._faviconKeysNow()
     // Nothing to ask about, and nothing to clear either: leaving the index
     // alone means closing the last browser window does not discard answers a
     // reopened one would want back.
@@ -1471,6 +1481,13 @@ Item {
       if (!faviconDiscover.running) faviconDiscover.running = true
       return
     }
+    // Nowhere to look. A sweep that found no profile -- a browser this sweep
+    // does not reach, a flatpak one -- is the end of it for the session:
+    // favicons.py handed no --profile sweeps $HOME again for itself, so asking
+    // anyway cost a process and a walk of the home directory for every new
+    // title, up to three times each, to find nothing. A profile that appears
+    // later is found at the next shell start, the contract the icon index has.
+    if (root.faviconProfiles.length === 0) return
     // Every title on screen is already the subject of the last query, and the
     // TITLE cannot have changed -- it IS the key, so a page that becomes
     // something else becomes a different key. This is what keeps ordinary
@@ -1842,7 +1859,8 @@ Item {
   // slower. A page load changes the title two or three times before it settles
   // -- a bare host, then the real title -- and each one reaches this; 400ms is
   // long enough that only the settled title is ever asked about, and short
-  // enough that the answer is waiting before the strip is next opened.
+  // enough that the answer is waiting before the strip is next opened. Only a
+  // change to the browser titles restarts it -- see _rebuild.
   //
   // Deliberately NOT hung off open(): a lookup there would land after the tiles
   // were already on screen and the icon would pop in. Keeping the index warm
@@ -1943,7 +1961,17 @@ Item {
     // strip is up, but faviconIndex is a root property the delegates bind
     // through rather than part of the model, so an answer that lands mid-open
     // reaches the tile without reshuffling anything.
-    faviconDebounce.restart()
+    //
+    // Only when the browser titles on screen have changed. Every rebuild used
+    // to restart it, and a rebuild follows ANY window's title: a terminal whose
+    // title ticks faster than the ~464ms the chain takes -- a Claude session's
+    // status marker, a progress counter -- held every lookup off for as long
+    // as it kept ticking.
+    var browserTitles = root._faviconKeysNow()
+    if (!root._sameKeys(browserTitles, root.faviconSeen)) {
+      root.faviconSeen = browserTitles
+      faviconDebounce.restart()
+    }
 
     // Frozen while the strip is on screen: a macOS Cmd-Tab list does not
     // reshuffle under the hand holding it, and re-assigning the model mid-open

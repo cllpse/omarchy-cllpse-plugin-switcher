@@ -51,8 +51,9 @@ hyprctl reload
 
 That file binds `SUPER+TAB` / `SUPER+SHIFT+TAB`, polls for the release of
 `SUPER` to commit, and switches Omarchy's `SUPER + mouse:272` "Move window" bind
-off while the strip is up so that clicks and drags reach the switcher instead.
-It unbinds Omarchy's default `SUPER+TAB` (next workspace) first.
+and its `SUPER` + wheel workspace scrolling off while the strip is up, so that
+clicks, drags and the wheel reach the switcher instead. It unbinds Omarchy's
+default `SUPER+TAB` (next workspace) first.
 
 Optionally append
 [`hypr/window-switcher-looknfeel.lua`](hypr/window-switcher-looknfeel.lua) to
@@ -75,8 +76,9 @@ omarchy plugin remove cllpse.window-switcher
 
 Then delete the blocks you appended from `~/.config/hypr/bindings.lua` and
 `~/.config/hypr/looknfeel.lua` and run `hyprctl reload`. Removing the bindings
-block restores Omarchy's own `SUPER+TAB` and `SUPER + mouse:272` behaviour,
-since this plugin only ever *rebinds* them at the end of your config. The plugin
+block restores Omarchy's own `SUPER+TAB`, `SUPER + mouse:272` and `SUPER` +
+wheel behaviour, since this plugin only ever *rebinds* them at the end of your
+config. The plugin
 writes nothing else of its own: no state files, no edits to `shell.json` beyond
 the entry `omarchy plugin add --enable` makes for you. The one file it touches
 is Omarchy's: re-arranging workspaces moves Omarchy's per-workspace layout files

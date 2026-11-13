@@ -4422,13 +4422,15 @@ Item {
         // Wheel scrolls the strip sideways when it overflows.
         //
         // The list is `interactive: false`, so contentX is ours to move and
-        // nothing below competes for the event. It reaches the surface at all
-        // only because `SUPER + mouse_down` / `mouse_up` are unbound -- stock
-        // Omarchy binds those to "Scroll active workspace forward/backward"
-        // (default/hypr/bindings/tiling.lua:67), and Hyprland resolves a mouse
-        // bind before handing the event to a layer surface, exactly as it does
-        // for the button. With those binds in place the wheel would change
-        // workspace out from under the strip instead of scrolling it.
+        // nothing below competes for the event. With SUPER held it reaches the
+        // surface at all only because hypr/window-switcher-bindings.lua
+        // switches `SUPER + mouse_down` / `mouse_up` off while the strip is up
+        // -- stock Omarchy binds those to "Scroll active workspace
+        // forward/backward" (default/hypr/bindings/tiling.lua:80 in 4.5), and
+        // Hyprland resolves a mouse bind before handing the event to a layer
+        // surface, exactly as it does for the button. With those binds live
+        // the wheel would change workspace out from under the strip instead of
+        // scrolling it.
         //
         // A vertical wheel drives the horizontal axis, because a vertical wheel
         // is the only one most mice have. A real horizontal wheel or a

@@ -22,7 +22,8 @@ end
 
 local ws_watching = false
 
--- While the strip is up, SUPER + left-click belongs to the switcher.
+-- While the strip is up, SUPER + left-click and SUPER + the wheel belong to the
+-- switcher.
 --
 -- Hyprland resolves mouse BINDS before handing a button to a layer surface, so
 -- with "Move window" bound to SUPER + mouse:272 the strip's input region never
@@ -40,8 +41,28 @@ local ws_drag_bind = hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), {
   description = "Move window",
 })
 
-local function ws_hud_takes_clicks(taking)
+-- The wheel the same way. Omarchy binds SUPER + mouse_down / mouse_up to
+-- scrolling the active workspace (default/hypr/bindings/tiling.lua), and a
+-- mouse bind is resolved before the strip sees the wheel, so with SUPER held
+-- the workspaces behind the strip would change instead of the strip
+-- scrolling. Rebound here as Omarchy 4.5 binds them, and switched off with the
+-- drag bind while the strip is up.
+hl.unbind("SUPER + mouse_down")
+hl.unbind("SUPER + mouse_up")
+local ws_wheel_binds = {
+  hl.bind("SUPER + mouse_down", hl.dsp.focus({ workspace = "m+1" }), {
+    description = "Scroll active workspace forward",
+  }),
+  hl.bind("SUPER + mouse_up", hl.dsp.focus({ workspace = "m-1" }), {
+    description = "Scroll active workspace backward",
+  }),
+}
+
+local function ws_hud_takes_pointer(taking)
   ws_drag_bind:set_enabled(not taking)
+  for _, bind in ipairs(ws_wheel_binds) do
+    bind:set_enabled(not taking)
+  end
 end
 
 -- Rather than trust a key-release keybind to fire, a lightweight poll asks the
@@ -54,7 +75,7 @@ local function ws_watch()
     hl.timer(ws_watch, { timeout = 30, type = "oneshot" })
   else
     ws_watching = false
-    ws_hud_takes_clicks(false)
+    ws_hud_takes_pointer(false)
     ws_exec("commit") -- SUPER let go -> focus the highlighted window
   end
 end
@@ -64,7 +85,7 @@ local function ws_step(action)
     ws_exec(action)
     if not ws_watching then
       ws_watching = true
-      ws_hud_takes_clicks(true)
+      ws_hud_takes_pointer(true)
       hl.timer(ws_watch, { timeout = 30, type = "oneshot" })
     end
   end

@@ -1,5 +1,5 @@
 <!-- Fastfetch Logo -->
-<svg width="400" height="400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+<svg width="500" height="500" xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 500 500">
   <!-- Terminal border -->
   <rect x="0" y="0" width="400" height="400" rx="15" ry="15" fill="#282c34" stroke="#3498db"
     stroke-width="3" />

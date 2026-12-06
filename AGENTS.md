@@ -26,28 +26,48 @@ stripped. Whoever placed the file decided how it should look, and on which
 themes it works.
 
 **The only thing you may change in a file is its `viewBox`.** Everything below
-the `<svg>` tag is untouchable.
+the `<svg>` tag is untouchable, with two exceptions on the record, both
+rendering pixel-identical in rsvg before and after:
+
+- `tldr`'s background rect was `width="100%" height="100%"`, a share of the
+  canvas, so padding the `viewBox` stretched it off-centre. It is pinned to the
+  old canvas, `800`. Any length in `%` of the canvas does the same: pin it
+  before padding.
+- `cllpse-browser` carries two edits Qt needs. Its three Figma masks are
+  `mask-type:alpha`, which QtSvg 6.12 ignores and reads as luminance (the grey
+  frame mask dimmed the whole mark to about 85%), so their shapes are white.
+  And QtSvg cuts a blur at its source's bounding box, so the blurred group
+  holds a `fill-opacity="0"` rect spanning the filter region. That rect is not
+  an export artefact: deleting it brings back the hard edge on the left. The
+  teal's `feTurbulence` noise has no Qt support and draws flat.
 
 ## Scaling a new icon
 
 A mark is drawn with `PreserveAspectFit`, so **it renders at exactly the
-fraction of its own `viewBox` that its ink fills.** A mark inset inside its
-canvas comes out visibly smaller than its neighbours. There is no compensation
-at draw time and there must not be — a ratio baked into the drawing code is a
-bug that took two rounds to remove.
+fraction of its own `viewBox` that its ink fills.** A mark whose margin differs
+from its neighbours' comes out a different size. There is no per-asset
+compensation at draw time and there must not be — a ratio baked into the
+drawing code is a bug that took two rounds to remove.
 
-The reference is Ghostty's own icon, `viewBox="0 0 27 32"`, ink filling
-99% × 100% of it. Every icon here matches that: ink edge-to-edge in its own box,
-so all of them render at the same size.
+**Every mark is padded: its `viewBox` is its ink's own box grown 1.25× about
+the centre, 12.5% a side, so the ink fills 80% of the long axis** (since
+2026-12-06; until then every mark was edge-to-edge, ink 99–100%). The margin is
+for the Omarchy menu, the dock and the supermenu, which draw these same files
+from `~/.icons`. The switcher takes it back: its box, `iconDrawn` in `Hud.qml`,
+is `display + xs`, exactly 1.25× the old `0.9 × display`, so a padded mark's ink
+lands where an edge-to-edge one did, level with a Nerd Font glyph's.
 
-**One icon is deliberately not, and it is the only one.** `pi` is inset to
-74% × 74% of its box, because a solid blocky mark reads heavier than the
-thin-stroked marks beside it. The measurement below prints a `viewBox` for it
-exactly as it does for a mark that was padded by accident, so that line is the
-script working rather than a finding: `19.8187 19.8187 111.3625 111.3625`, the
-file's own `20 20 111 111` plus one rasterised pixel of antialiasing a side.
-The file says so itself, in an XML comment above its `<svg>` tag — the one
-thing in an icon file that is neither artwork nor `viewBox`. **A comment must not contain `--`**: XML forbids a double hyphen
+The reference is Ghostty's own icon, ink filling 99% × 100% of
+`viewBox="0 0 27 32"` before the padding and 80% of `-3.375 -4 33.75 40` since.
+
+**Two marks deliberately differ.** `pi` is inset further: 74% × 74% of its box
+before the padding, 59% since, because a solid blocky mark reads heavier than
+the thin-stroked marks beside it. `cllpse-browser` is a design of the user's own
+and is left unpadded (93% × 100%), so it draws 1.25× the others. The script
+below prints a `viewBox` for both, exactly as for a mark padded wrong, so that
+line is the script working rather than a finding. `pi` says so itself, in an
+XML comment above its `<svg>` tag — the one thing in an icon file that is
+neither artwork nor `viewBox`. **A comment must not contain `--`**: XML forbids a double hyphen
 inside one, and both QtSvg and rsvg then reject the whole document, which here
 means a tile that silently keeps its Nerd Font glyph.
 
@@ -68,20 +88,20 @@ m = re.search(r'''<svg\b[^>]*?\bviewBox\s*=\s*["']([^"']+)["']''', s, re.S)
 minx, miny, w, h = [float(x) for x in re.split(r'[\s,]+', m.group(1).strip())]
 S = max(1.0, 800.0 / max(w, h)); W, H = round(w*S), round(h*S)
 subprocess.run(["rsvg-convert","-w",str(W),"-h",str(H),p,"-o","/tmp/_i.png"], check=True)
-mn = subprocess.run(["magick","/tmp/_i.png","-alpha","extract","-format","%[fx:minima]","info:"],
-                    capture_output=True, text=True).stdout.strip()
-if float(mn) > 0.99:
-    print("FULL BLEED - already edge to edge. Leave the viewBox alone."); raise SystemExit
-bb = subprocess.run(["magick","/tmp/_i.png","-alpha","extract","-format","%@","info:"],
-                    capture_output=True, text=True).stdout.strip()
+# Alpha only, and a transparent pixel round it, so the trim always trims
+# transparency: a full-bleed or round-cornered background is measured whole.
+bb = subprocess.run(["magick","/tmp/_i.png","-alpha","extract","-bordercolor","black",
+                     "-border","1","-format","%@","info:"], capture_output=True, text=True).stdout.strip()
 iw, ih, ix, iy = [float(x) for x in re.match(r'(\d+)x(\d+)\+(-?\d+)\+(-?\d+)', bb).groups()]
+ix, iy = ix - 1, iy - 1
 f = lambda v: ("%.4f" % v).rstrip("0").rstrip(".") or "0"
-print("fills %.0f%% x %.0f%% of its canvas" % (iw/W*100, ih/H*100))
-if max(iw/W, ih/H) < 0.99:
-    print('viewBox="%s %s %s %s"  width="%s" height="%s"'
-          % (f(minx+ix/S), f(miny+iy/S), f(iw/S), f(ih/S), f(iw/S), f(ih/S)))
+print("ink fills %.0f%% x %.0f%% of its canvas" % (iw/W*100, ih/H*100))
+if abs(max(iw/W, ih/H) - 0.8) > 0.01:
+    x, y, bw, bh = minx + ix/S, miny + iy/S, iw/S, ih/S   # the ink's own box
+    print('pad to: viewBox="%s %s %s %s"  width="%s" height="%s"'   # grown 1.25x, 12.5% a side
+          % (f(x - bw/8), f(y - bh/8), f(bw*1.25), f(bh*1.25), f(bw*1.25), f(bh*1.25)))
 else:
-    print("already edge-to-edge on its long axis - leave it")
+    print("padded: ink is 80% of its long axis - leave it")
 PY
 ```
 
@@ -95,15 +115,18 @@ comment quotes one, so for `pi` it printed `34.5688 34.5688 81.8625 81.8625` —
 a box from the wrong origin and scale. The other 103 marks read the same either
 way.
 
-Two guards, and a mark with a background needs both. The full-bleed test catches
-a background reaching the canvas edge. It does *not* catch one with **rounded
-corners** — `hunk`'s box has `rx="2"`, and `herdr-app`'s tile is a
-smoothed-corner path clipping a ram that touches two of its edges, so both
-read as 0 min-alpha; the 99%-coverage test is what stops those. Never drop one on the grounds that the
-other covers it.
+The transparent border before the trim is what lets a background be measured.
+`magick`'s `%@` trims whatever colour its corner pixel is, so on an unpadded
+full-bleed mark (`tldr` before the padding) it trimmed the opaque background
+and reported nothing useful; the script used to refuse such a file outright,
+and stop at a 99%-coverage test for a background with **rounded corners**
+(`hunk`'s `rx="2"` box, `herdr-app`'s smoothed-corner tile clipping a ram that
+touches two of its edges). With the border the corner is always transparent,
+so all three measure as their whole box and are padded around it. Checked on
+the unpadded and padded copies of all three, 2026-12-06.
 
-A wide wordmark correctly fills its long axis and stays short — that is the
-logo, not padding. Do not stretch it.
+A wide wordmark correctly fills 80% of its long axis and stays short — that is
+the logo, not missing padding. Do not stretch it.
 
 ## Sourcing an SVG
 
@@ -129,7 +152,9 @@ magick /tmp/check.png -alpha extract -format "%[fx:minima]\n" info:   # backgrou
 - **Export artefacts.** Design tools emit invisible bounding rectangles —
   `<rect … fill-opacity="0">` spanning the canvas. They draw nothing, and they
   defeat the scaling measurement above by making the ink look edge-to-edge.
-  Delete them; this is the one exception to leaving artwork alone.
+  Delete them; this is the one exception to leaving artwork alone. Not the
+  one inside `cllpse-browser`'s blurred group: that one is there for Qt (see
+  the top of this file).
 - **It has to work on the themes you use.** Nothing recolours it. A pure-black
   mark disappears on a dark card and a pure-white one on a light card — that is
   the file's problem to solve, not the plugin's.

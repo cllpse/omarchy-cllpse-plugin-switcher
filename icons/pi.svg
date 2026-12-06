@@ -1,9 +1,10 @@
-<!-- Inset on purpose: 111 of ink in a 151 box, so this draws at 74% where every
-     other mark here is edge to edge. A solid blocky mark reads heavier than the
-     thin-stroked ones beside it. The scaling check in AGENTS.md will offer to
-     tighten this to viewBox="20 20 111 111"; that is the script working, not a
-     finding. Leave it. -->
-<svg width="151" height="151" viewBox="0 0 151 151" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- Inset on purpose: 111 of ink in a 188.75 box (151 until 2026-12-06, when
+     every mark was padded 1.25x), so this draws at 59% where the rest draw at
+     80%. A solid blocky mark reads heavier than the thin-stroked ones beside it.
+     The scaling check in AGENTS.md will offer to pad this to about
+     viewBox="5.9 5.9 139.2 139.2"; that is the script working, not a finding.
+     Leave it. -->
+<svg width="188.75" height="188.75" viewBox="-18.875 -18.875 188.75 188.75" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M20 20H103V48H20V20Z" fill="#EE9081"/>
 <path d="M75 48H103V76H75V48Z" fill="#EE9081"/>
 <path d="M103 76H131V131H103V76Z" fill="#EFBD58"/>

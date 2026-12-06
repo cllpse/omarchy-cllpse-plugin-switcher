@@ -1316,10 +1316,14 @@ Item {
   // callers exclude those explicitly rather than tightening this, since the
   // class genuinely IS a browser -- it is only that a web app already wears the
   // site's own icon on the tile.
+  //
+  // cllpse-browser is Chromium underneath (CEF), with its profile in
+  // ~/.local/share/cllpse-browser/Default, which the sweep reaches. Its window
+  // title is the page's title alone, so it needs no entry in the suffixes below.
   function _isBrowser(cls) {
     var c = String(cls || "").toLowerCase()
     return c.indexOf("chromium") !== -1 || c.indexOf("vivaldi") !== -1
-      || c.indexOf("helium") !== -1
+      || c.indexOf("helium") !== -1 || c.indexOf("cllpse-browser") !== -1
       || c.indexOf("firefox") !== -1 || c.indexOf("librewolf") !== -1
       || c.indexOf("waterfox") !== -1 || c.indexOf("floorp") !== -1
       || root._hasWord(c, "chrome", "brave", "edge", "opera", "zen")

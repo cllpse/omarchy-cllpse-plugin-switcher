@@ -1317,13 +1317,13 @@ Item {
   // class genuinely IS a browser -- it is only that a web app already wears the
   // site's own icon on the tile.
   //
-  // cllpse-browser is Chromium underneath (CEF), with its profile in
-  // ~/.local/share/cllpse-browser/Default, which the sweep reaches. Its window
+  // brwsr is Chromium underneath (CEF), with its profile in
+  // ~/.local/share/brwsr/Default, which the sweep reaches. Its window
   // title is the page's title alone, so it needs no entry in the suffixes below.
   function _isBrowser(cls) {
     var c = String(cls || "").toLowerCase()
     return c.indexOf("chromium") !== -1 || c.indexOf("vivaldi") !== -1
-      || c.indexOf("helium") !== -1 || c.indexOf("cllpse-browser") !== -1
+      || c.indexOf("helium") !== -1 || c.indexOf("brwsr") !== -1
       || c.indexOf("firefox") !== -1 || c.indexOf("librewolf") !== -1
       || c.indexOf("waterfox") !== -1 || c.indexOf("floorp") !== -1
       || root._hasWord(c, "chrome", "brave", "edge", "opera", "zen")
@@ -3830,7 +3830,7 @@ Item {
       // two tokens a theme can reach rather than a multiplier it cannot.
       //
       // Everything drawn into this box grows with it. A mark carrying no
-      // padding draws 1.25x larger than before: cllpse-browser (left
+      // padding draws 1.25x larger than before: brwsr (left
       // unpadded on purpose) and an installed theme's icon for a class with
       // no drop-in. The processIcon does not follow it: see inkDrawn.
       readonly property int iconDrawn: card.iconSize + Style.spacing.xs

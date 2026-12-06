@@ -42,7 +42,7 @@ a terminal's process icon uses.
 
 **Which browsers.** Both families, found by the two database files in a
 profile rather than by name — `History`+`Favicons` for Chromium, Chrome, Brave,
-Vivaldi, Edge, Helium, cllpse-browser; `places.sqlite`+`favicons.sqlite` for Firefox, LibreWolf,
+Vivaldi, Edge, Helium, brwsr; `places.sqlite`+`favicons.sqlite` for Firefox, LibreWolf,
 Zen, Waterfox, Floorp. That is the only browser-specific knowledge in the file:
 a table of two rows, four strings each. A third family is a row, not a code
 path. The sweep descends three levels below a hidden top-level directory of

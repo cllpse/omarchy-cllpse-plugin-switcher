@@ -33,7 +33,7 @@ rendering pixel-identical in rsvg before and after:
   canvas, so padding the `viewBox` stretched it off-centre. It is pinned to the
   old canvas, `800`. Any length in `%` of the canvas does the same: pin it
   before padding.
-- `cllpse-browser` carries two edits Qt needs. Its three Figma masks are
+- `brwsr` carries two edits Qt needs. Its three Figma masks are
   `mask-type:alpha`, which QtSvg 6.12 ignores and reads as luminance (the grey
   frame mask dimmed the whole mark to about 85%), so their shapes are white.
   And QtSvg cuts a blur at its source's bounding box, so the blurred group
@@ -62,7 +62,7 @@ The reference is Ghostty's own icon, ink filling 99% × 100% of
 
 **Two marks deliberately differ.** `pi` is inset further: 74% × 74% of its box
 before the padding, 59% since, because a solid blocky mark reads heavier than
-the thin-stroked marks beside it. `cllpse-browser` is a design of the user's own
+the thin-stroked marks beside it. `brwsr` is a design of the user's own
 and is left unpadded (93% × 100%), so it draws 1.25× the others. The script
 below prints a `viewBox` for both, exactly as for a mark padded wrong, so that
 line is the script working rather than a finding. `pi` says so itself, in an
@@ -153,7 +153,7 @@ magick /tmp/check.png -alpha extract -format "%[fx:minima]\n" info:   # backgrou
   `<rect … fill-opacity="0">` spanning the canvas. They draw nothing, and they
   defeat the scaling measurement above by making the ink look edge-to-edge.
   Delete them; this is the one exception to leaving artwork alone. Not the
-  one inside `cllpse-browser`'s blurred group: that one is there for Qt (see
+  one inside `brwsr`'s blurred group: that one is there for Qt (see
   the top of this file).
 - **It has to work on the themes you use.** Nothing recolours it. A pure-black
   mark disappears on a dark card and a pure-white one on a light card — that is

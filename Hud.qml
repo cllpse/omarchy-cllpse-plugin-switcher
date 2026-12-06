@@ -3764,7 +3764,10 @@ Item {
       // shows; lower it alone and the processIcon swallows the icon, which is what
       // full size did.
       readonly property int processIconInset: Style.spacing.xxs
-      readonly property int processIconSize: Math.max(1, card.iconDrawn - card.processIconInset)
+      // Taken off inkDrawn, not iconDrawn: the box as it was before the marks
+      // were padded, so a favicon keeps its size and a padded mark is drawn
+      // markPadding around it (see the processIcon's Image).
+      readonly property int processIconSize: Math.max(1, card.inkDrawn - card.processIconInset)
       readonly property int processIconOffset: Style.spacing.md
       readonly property int iconTitleGap: Style.spacing.lg
       readonly property int iconTitleTopUp: Math.max(0, card.iconTitleGap - Style.spacing.xs)
@@ -3815,8 +3818,29 @@ Item {
       // edge-to-edge SVG fills its box completely, so handed the same number it
       // renders about 11% larger than the glyph beside it.
       //
-      // 0.9 closes that, measured rather than guessed: 26/29 = 0.897.
-      readonly property int iconDrawn: Math.round(card.iconSize * 0.9)
+      // 0.9 closed that, measured rather than guessed: 26/29 = 0.897. The box
+      // was round(iconSize * 0.9) until 2026-12-06.
+      //
+      // Since then the marks are padded: each canvas is 1.25x its ink, 12.5%
+      // a side, so a mark's ink is 80% of the box it is drawn into. The box
+      // grows by the same 1.25 to keep that ink where 0.9 put it: 0.9 * 1.25
+      // = 1.125 of display. With spacing at scale 1, xs is base/4 and display
+      // is base * 2, so display + xs is exactly display * 1.125 at every text
+      // size before rounding (24 + 3 = 27 at base 12, 36 + 5 = 41 at 18), in
+      // two tokens a theme can reach rather than a multiplier it cannot.
+      //
+      // Everything drawn into this box grows with it. A mark carrying no
+      // padding draws 1.25x larger than before: cllpse-browser (left
+      // unpadded on purpose) and an installed theme's icon for a class with
+      // no drop-in. The processIcon does not follow it: see inkDrawn.
+      readonly property int iconDrawn: card.iconSize + Style.spacing.xs
+      // The box as it was before the padding, which is where a padded mark's
+      // ink ends inside iconDrawn. The processIcon is sized and anchored off
+      // this, so it sits where it did and a favicon keeps its size.
+      readonly property int inkDrawn: Math.round(card.iconSize * 0.9)
+      // The marks' padding as a factor: canvas over ink. A property of the
+      // files, not a theme value, so it is a number here.
+      readonly property real markPadding: 1.25
       // Matches the menu's cursor-row border (Menu.qml selectedBorderSpec), so
       // the theme's [menu] selected-border / selected-border-alpha reach the
       // HUD instead of being silently dropped.
@@ -4107,14 +4131,19 @@ Item {
                 readonly property string processIconUrl:
                   root.processIconFor(slot.win.cls, slot.win.title)
                 readonly property bool hasProcessIcon: mark.processIconUrl.length > 0
+                // processIconFor's browser branch, the one that returns a
+                // favicon: the only processIcon that carries no padding.
+                readonly property bool processIconIsFavicon:
+                  root._isBrowser(slot.win.cls) && !root._webAppEntry(slot.win.cls)
 
                 // Match the INK, not the canvas -- but only where there IS
                 // canvas, which is the half of this that was wrong.
                 //
-                // There is no ink-ratio compensation here any more, and that is
-                // the point: every drop-in is an edge-to-edge SVG, so the drawn
-                // box IS iconSize and an icon sits beside a glyph of the same
-                // pixelSize with nothing to reconcile.
+                // There is no per-asset ink-ratio compensation here any more,
+                // and that is the point: every drop-in carries the same margin
+                // (edge-to-edge until 2026-12-06, 12.5% a side since), so one
+                // box, card.iconDrawn, fits them all and an icon sits beside a
+                // glyph of the same pixelSize with nothing to reconcile.
                 //
                 // It used to scale the box by 256/200, which was right for a PNG
                 // and wrong for an SVG. The sync this plugin was extracted
@@ -4255,8 +4284,10 @@ Item {
                   // The box is centred in `mark`, whose height is the glyph's
                   // line height rather than the art's -- hence the arithmetic
                   // instead of an anchor.
-                  x: (mark.width + card.iconDrawn) / 2 - processIcon.width + card.processIconOffset
-                  y: (mark.height + card.iconDrawn) / 2 - processIcon.height + card.processIconOffset
+                  // inkDrawn, not iconDrawn: the corner of the ink, which for
+                  // a padded mark sits inside the box it is drawn into.
+                  x: (mark.width + card.inkDrawn) / 2 - processIcon.width + card.processIconOffset
+                  y: (mark.height + card.inkDrawn) / 2 - processIcon.height + card.processIconOffset
 
                   sourceComponent: Item {
                     // Nothing behind it, and nothing done to it. Two
@@ -4268,11 +4299,17 @@ Item {
                     // Claude's. The icon hangs mostly outside the terminal's own
                     // at the current offset, so it needs less than either
                     // attempt assumed.
+                    // The Loader's box is the ink. A favicon fills it; a
+                    // padded mark from the icon set is drawn markPadding
+                    // larger, centred, so its ink lands on the same box.
                     Image {
-                      anchors.fill: parent
+                      anchors.centerIn: parent
+                      width: Math.round(processIcon.width
+                        * (mark.processIconIsFavicon ? 1 : card.markPadding))
+                      height: width
                       source: mark.processIconUrl
-                      sourceSize.width: Math.ceil(processIcon.width * Screen.devicePixelRatio)
-                      sourceSize.height: Math.ceil(processIcon.width * Screen.devicePixelRatio)
+                      sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                      sourceSize.height: Math.ceil(width * Screen.devicePixelRatio)
                       fillMode: Image.PreserveAspectFit
                       asynchronous: true
                     }

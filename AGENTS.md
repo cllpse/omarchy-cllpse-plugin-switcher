@@ -38,8 +38,10 @@ rendering pixel-identical in rsvg before and after:
   frame mask dimmed the whole mark to about 85%), so their shapes are white.
   And QtSvg cuts a blur at its source's bounding box, so the blurred group
   holds a `fill-opacity="0"` rect spanning the filter region. That rect is not
-  an export artefact: deleting it brings back the hard edge on the left. The
-  teal's `feTurbulence` noise has no Qt support and draws flat.
+  an export artefact: deleting it brings back the hard edge on the left. A
+  new export needs both again. The teal's texture is vector paths since
+  2026-12-07 and Qt draws it; before that it was an `feTurbulence` filter,
+  which Qt does not support and drew flat.
 
 ## Scaling a new icon
 

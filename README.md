@@ -155,6 +155,14 @@ highlights.
   this too, so `SUPER+SPACE` over the strip cancels it. Neither plugin names
   the other. To close the strip from a shell:
   `hyprctl dispatch 'hl.dsp.event("overlay-open>>x")'`.
+- **If the strip stutters, look for a blurred layer under it.** The strip is
+  one full-screen layer, so every frame it draws (the fade, each step) makes
+  Hyprland repaint and re-blur the whole screen. That includes blurred layers
+  you cannot see, such as Omarchy 4.6's dock on auto-hide, which stays mapped
+  as an invisible strip along the bottom edge (`omarchy dock visibility off`
+  unmaps it). Measured at 165 Hz with the strip open: 27–32% of frames late
+  with two such layers blurred, 2.4% without them, 0–1% with blur off.
+  `hyprctl layers` lists what is mapped.
 - Windows on special workspaces (the scratchpad) are deliberately not listed.
 - Live edits inside a plugin directory may not auto-reload; run
   `omarchy-restart-shell` after changing files here.

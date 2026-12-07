@@ -3530,6 +3530,23 @@ Item {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
+    // Full-screen costs frames as well as input, and was kept anyway
+    // (2026-12-07). Qt marks the whole surface changed on every frame it
+    // draws, so each frame of the fade and each step of the highlight has
+    // Hyprland repaint the whole output and re-run every blur on it,
+    // including the blur of layers nobody can see: Omarchy 4.6's dock tucked
+    // on auto-hide, or its idle notifications canvas. Measured at 165Hz with
+    // the strip open and stepped every 250ms: 27-32% of frames late with both
+    // of those blurred, 2.4% with neither, 0-1% with blur off.
+    //
+    // A surface only as tall as the card and its handle row would bound that
+    // to the band (a second, never-drawn full-screen surface keeping the
+    // click-away and the corner cut-outs below). It was left undone because
+    // it would buy at most those last ~2 points: it splits input across two
+    // surfaces, and the drag ghost either clips at the band's edge or redraws
+    // the full-screen one while it moves. If the strip stutters, look for a
+    // blurred layer under it first: `hyprctl layers`.
+    //
     // Full-screen input EXCEPT the four pixels the corner triggers sit on.
     //
     // This was unmasked, and the reasoning for that still holds: a switcher is

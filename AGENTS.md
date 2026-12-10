@@ -1,6 +1,6 @@
 # Working on the icons
 
-`icons/` holds 105 marks — app icons and CLI/agent logos, including Ghostty's own.
+`icons/` holds 103 marks — app icons and CLI/agent logos, including Ghostty's own.
 
 **Five are theme-dependent and it is known.** `cups`, `gh` and `jq` are
 near-black and barely register on a dark card; `mise` is near-white and `grok`
@@ -114,7 +114,7 @@ original aspect and the change does nothing.
 It reads the **root `<svg>` element's** `viewBox`, with comments stripped
 first. It used to take the first `viewBox=` anywhere in the file, and `pi`'s
 comment quotes one, so for `pi` it printed `34.5688 34.5688 81.8625 81.8625` —
-a box from the wrong origin and scale. The other 103 marks read the same either
+a box from the wrong origin and scale. The other 102 marks read the same either
 way.
 
 The transparent border before the trim is what lets a background be measured.

@@ -33,15 +33,19 @@ rendering pixel-identical in rsvg before and after:
   canvas, so padding the `viewBox` stretched it off-centre. It is pinned to the
   old canvas, `800`. Any length in `%` of the canvas does the same: pin it
   before padding.
-- `brwsr` carries two edits Qt needs. Its three Figma masks are
-  `mask-type:alpha`, which QtSvg 6.12 ignores and reads as luminance (the grey
-  frame mask dimmed the whole mark to about 85%), so their shapes are white.
-  And QtSvg cuts a blur at its source's bounding box, so the blurred group
-  holds a `fill-opacity="0"` rect spanning the filter region. That rect is not
-  an export artefact: deleting it brings back the hard edge on the left. A
-  new export needs both again. The teal's texture is vector paths since
-  2026-12-07 and Qt draws it; before that it was an `feTurbulence` filter,
-  which Qt does not support and drew flat.
+- `brwsr` carries one edit Qt needs. The export in use
+  (`~/Documents/brwsr-app_icon.svg`, 2026-12-11: the pixel redraw flattened
+  to plain paths) wraps all its art in Figma's `mask-type:alpha` frame mask,
+  whose shape is grey `#D9D9D9`. QtSvg 6.12.1 ignores `mask-type:alpha` and
+  reads every mask as luminance, so it drew the whole mark at 85% (alpha
+  0.358 against rsvg's 0.419). The shape is white, which rsvg renders
+  pixel-identical from 32 to 332 px, and Qt and rsvg then match over white.
+  A new export needs it again. Two other Qt gaps an export can bring back:
+  QtSvg ignores `clip-path` on a `<g>` (a clipped plain rect draws whole; the
+  pixel redraw's first export, brwsr `f3fa603`, clipped its pink spatter with
+  one, and a white luminance mask of the same box stood in for it), and it
+  cuts a blur at its source's bounding box (the 2026-12-07 export carried a
+  `fill-opacity="0"` rect spanning the filter region for that).
 
 ## Scaling a new icon
 
@@ -65,7 +69,11 @@ The reference is Ghostty's own icon, ink filling 99% × 100% of
 **Two marks deliberately differ.** `pi` is inset further: 74% × 74% of its box
 before the padding, 59% since, because a solid blocky mark reads heavier than
 the thin-stroked marks beside it. `brwsr` is a design of the user's own
-and is left unpadded (93% × 100%), so it draws 1.25× the others. The script
+and has no padding at all: its `viewBox` is its ink's own box, 100% × 100%,
+so it draws 1.25× the others. Figma exports the pixel redraw (2026-12-10) on a
+166 canvas with a margin round the art (78% × 89%), which reads as padding;
+the `viewBox` is `17 0 130 147` since 2026-12-11, and a new export needs it
+tightened the same way. The script
 below prints a `viewBox` for both, exactly as for a mark padded wrong, so that
 line is the script working rather than a finding. `pi` says so itself, in an
 XML comment above its `<svg>` tag — the one thing in an icon file that is
@@ -154,8 +162,8 @@ magick /tmp/check.png -alpha extract -format "%[fx:minima]\n" info:   # backgrou
 - **Export artefacts.** Design tools emit invisible bounding rectangles —
   `<rect … fill-opacity="0">` spanning the canvas. They draw nothing, and they
   defeat the scaling measurement above by making the ink look edge-to-edge.
-  Delete them; this is the one exception to leaving artwork alone. Not the
-  one inside `brwsr`'s blurred group: that one is there for Qt (see
+  Delete them; this is the one exception to leaving artwork alone. One that
+  spans a blur's filter region can be there for Qt instead (see `brwsr` at
   the top of this file).
 - **It has to work on the themes you use.** Nothing recolours it. A pure-black
   mark disappears on a dark card and a pure-white one on a light card — that is

@@ -6,8 +6,6 @@ windows, release to focus the highlighted one — or throw the pointer into any
 corner of the screen and the same strip opens with no key held. Click a tile to
 focus it, or drag one onto another workspace to move it there.
 
-![The switcher strip](preview.png)
-
 - **Tiles are grouped by workspace**, sorted by on-screen position, with a rule
   between groups. Empty workspaces get a tile of their own: the first five,
   as Omarchy's bar shows them, and on Omarchy 4.5 with more than one monitor
